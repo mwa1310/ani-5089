@@ -57,7 +57,7 @@ bool ChargerRuntime() {
 #endif
 }
 
-}  
+} 
 
 IBackend* CreerBackend(const DescSession& desc, bool& replie) {
     replie = false;

@@ -25,7 +25,6 @@ void Rect(std::vector<Couleur>& img, int x0, int y0, int x1, int y1, Couleur c) 
     }
 }
 
-// Cube dessiné
 void Cube(std::vector<Couleur>& img, double mx, double my, double z, const PoseTete& p, Couleur c) {
     const double f = 220.0 / z;
     const double dx = (mx - p.x) - p.lacet * z;

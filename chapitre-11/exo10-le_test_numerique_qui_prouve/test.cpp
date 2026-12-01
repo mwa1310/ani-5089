@@ -50,7 +50,7 @@ public:
         }
     }
 
-    // Avance d'une trame
+    // Avance d'une trame 
     Trame Avancer() {
         ++numero_;
         Trame t;
@@ -70,7 +70,7 @@ public:
         return p;
     }
 
-    // Configuration "logiciel" 
+    // Configuration "logiciel"
     void Rendre(const Trame& t, const PosteOeil& p) {
         if (!logiciel_) {
             return;
@@ -176,7 +176,7 @@ int Comparer(const char* a, const char* b) {
     return 0;
 }
 
-}
+}  
 
 int main(int argc, char** argv) {
     if (argc == 2 && std::strcmp(argv[1], "sim") == 0) {
