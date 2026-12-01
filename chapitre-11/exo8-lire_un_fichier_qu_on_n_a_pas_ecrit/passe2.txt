@@ -1,0 +1,13 @@
+Fichier lu : R3D/include/NKRenderer/Materials/Graph/NkMatGraphCompile.h (3541 lignes)
+Passe 2 : l'interface publique seulement, sans suivre l'implémentation.
+
+Ce que ce fichier expose : tout est dans le namespace nkentseu::renderer::matgraph. Hors du sous-namespace detail, qui est interne par convention (un en-tête pur rend tout visible, mais detail n'est pas fait pour être appelé), le fichier expose cinq choses.
+1. NkMatParamExpose (ligne 65) : un paramètre exposé tel que le moteur doit le voir. Il porte son nom public, son type, son décalage en octets dans le bloc uniforme (decalage), le remplissage à émettre avant lui en nombre de réels (remplissageAvant), sa taille, son défaut recopié de la prise, d'éventuelles bornes, et le noeud et la prise d'où il vient pour qu'un message d'erreur puisse le désigner.
+2. NkMatSortieMateriau (ligne 97) : une sortie nommée côté processeur. Elle porte un nom, l'étage choisi par l'auteur, un nombre de composantes (1 ou 3), une valeur de trois réels, un drapeau valeurConnue (faux pour une sortie par pixel, qui n'a pas de valeur côté processeur), la liste dependDe des paramètres dont la valeur dépend, et le noeud d'origine.
+3. NkMatCompileResult (ligne 139) : le résultat d'une compilation. Champs : ok, source (le NkSL émis), error (renseigné seulement si ok est faux), params, paramsTaille (taille totale du bloc en octets), jeton (uint64) et sorties. Deux méthodes : TrouveParam (définie ligne 172) et TrouveSortie (ligne 190), toutes deux par nom.
+4. NkMatCompileOptions (ligne 908), un seul champ : sortieParPixel, le nom de la sortie par pixel à écrire dans la seconde cible, ou nullptr pour laisser le compilateur choisir quand il n'y a pas d'ambiguïté.
+5. Deux fonctions : NkMatCompileToNkSL(registre, graphe, options) (ligne 915), l'unique point d'entrée de la compilation, et NkMatComposanteCount() (ligne 380), qui rend le nombre de composantes d'un shader approximé. Un commentaire explique pourquoi elle est publique : le banc doit lire la même vérité que le compilateur, sinon un nombre recopié dans le banc cesserait de suivre.
+
+Ce que le fichier consomme du reste du moteur : NkMatGraphTypes.h (graphe, registre de prototypes, validation, noms de noeuds) et NkMaterialBindings.h (le plafond de textures NK_MATBIND_GRAPH_SLOT_COUNT, lignes 44 à 49). Il ne dépend que de math.h et stdio.h.
+
+Le contrat que l'interface laisse lire sans entrer dans le code : un appelant reçoit toujours un NkMatCompileResult, jamais une exception ni un pointeur nul. Il doit tester ok avant d'employer source, params ou sorties. L'accès aux paramètres et aux sorties se fait par nom et non par rang (commentaires des lignes 168 à 171 et 188 à 189), et tout cache de décalage doit être jeté quand le jeton change.

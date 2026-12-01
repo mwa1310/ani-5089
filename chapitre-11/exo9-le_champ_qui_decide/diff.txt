@@ -1,0 +1,9 @@
+@@ -44,7 +44,7 @@
+ 
+ int main() {
+     DescSession desc;
+-    desc.backend = TypeBackend::Simulateur;
++    desc.backend = TypeBackend::Casque;
+ 
+     bool replie = false;
+     IBackend* backend = CreerBackend(desc, replie);
