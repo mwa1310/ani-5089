@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstdio>
 
 struct Vec3 {
@@ -30,16 +31,16 @@ Vec3 rotate(const Quat& q, const Vec3& v) {
     return add(v, add(scale(uxv, 2.0f * q.w), scale(uxuxv, 2.0f)));
 }
 
-// ordre normal
 Vec3 apply_pose(const Pose& pose, const Vec3& p) {
-    Vec3 rotated = rotate(pose.orientation, p);
-    return add(rotated, pose.position);
+    return add(rotate(pose.orientation, p), pose.position);
 }
 
-// Ordre inverse 
 Vec3 apply_pose_translate_then_rotate(const Pose& pose, const Vec3& p) {
-    Vec3 translated = add(p, pose.position);
-    return rotate(pose.orientation, translated);
+    return rotate(pose.orientation, add(p, pose.position));
+}
+
+float propre(float v) {
+    return (std::fabs(v) < 0.00005f) ? 0.0f : v;
 }
 
 int main() {
@@ -55,8 +56,11 @@ int main() {
         return 1;
     }
 
-    Vec3 result = apply_pose(pose, point);
-    std::printf("%.4f %.4f %.4f\n", result.x, result.y, result.z);
+    Vec3 a = apply_pose(pose, point);
+    Vec3 b = apply_pose_translate_then_rotate(pose, point);
+
+    std::printf("%.4f %.4f %.4f\n", propre(a.x), propre(a.y), propre(a.z));
+    std::printf("%.4f %.4f %.4f\n", propre(b.x), propre(b.y), propre(b.z));
 
     return 0;
 }

@@ -1,34 +1,35 @@
-**Résultats**
+Deux fonctions : `apply_pose` (rotation puis translation, R p + t) et `apply_pose_translate_then_rotate` (translation puis rotation, R (p + t)). Le programme lit `qx qy qz qw px py pz x y z` et affiche deux lignes : le résultat de la première, puis celui de la seconde, pour le même point.
 
--- Cas général  
-Pose : rotation 90° autour de +y, translation t = (1, 2, 3) ; point p = (0, 0, -1)
+Cas général : rotation de 90° autour de +y, translation (1, 2, 3), point (0, 0, -1).
+```
+0.0000 2.0000 3.0000
+2.0000 2.0000 -1.0000
+```
+Les deux résultats sont différents.
 
-rotation puis translation : 0.0000 2.0000 3.0000
-translation puis rotation : 2.0000 2.0000 -1.0000  - DIFFERENTS
+Pose et point pour lesquels les deux coïncident : rotation de 90° autour de +y, translation (0, 5, 0), point (1, 2, 3).
+```
+3.0000 7.0000 -1.0000
+3.0000 7.0000 -1.0000
+```
+Même pose, un point très différent, (-7, 100, 0.5) :
+```
+0.5000 105.0000 7.0000
+0.5000 105.0000 7.0000
+```
+Les deux coïncident encore : le point n'intervient pas dans la condition.
 
--- Cas particulier 
-Pose : rotation 90° autour de +y, translation t = (0, 5, 0) ; point p = (1, 2, 3)
+Pourquoi ils coïncident dans le second cas : les deux ordres s'écrivent R p + t et R (p + t) = R p + R t. Ils sont égaux exactement quand R t = t, c'est-à-dire quand la translation est invariante par la rotation. Le point p disparaît de cette condition, donc l'égalité ne dépend que de la pose. Un vecteur est invariant par une rotation s'il est aligné sur son axe : ici la translation (0, 5, 0) est selon +y, l'axe de rotation, donc la tourner ne change rien.
 
-rotation puis translation : 3.0000 7.0000 -1.0000
-translation puis rotation : 3.0000 7.0000 -1.0000  - IDENTIQUES
+Les cas triviaux sont aussi des coïncidences : une rotation nulle (identité) avec une translation quelconque, et une translation nulle avec une rotation quelconque. Le programme le confirme :
+```
+pose identité, translation (1, 2, 3), point (4, 5, 6) :
+5.0000 7.0000 9.0000
+5.0000 7.0000 9.0000
 
-Même pose, point totalement différent 
-p = (-7, 100, 0.5)
+rotation de 90° autour de +y, translation nulle, point (1, 2, 3) :
+3.0000 2.0000 -1.0000
+3.0000 2.0000 -1.0000
+```
 
-rotation puis translation : 0.5000 105.0000 7.0000
-translation puis rotation : 0.5000 105.0000 7.0000  - IDENTIQUES
-
--- Pourquoi les deux coïncident dans le second cas
-
-Les deux ordres s'écrivent :
-
-rotation puis translation :  R·p + t
-translation puis rotation :  R·(p + t) = R·p + R·t
-
-Ils sont égaux exactement quand `t = R·t`, c'est-à-dire quand la translation est un vecteur invariant par la rotation. Le point `p` disparaît entièrement de cette condition : l'égalité ne dépend jamais du point choisi, seulement de la pose. C'est pourquoi le troisième test, avec un point pris très loin et très différent, coïncide encore lui aussi.
-
-Un vecteur est invariant par une rotation quand il est aligné sur l'axe de rotation : tourner autour de +y ne change rien à une composante purement en y, de la même façon que l'aiguille d'une horloge ne déplace pas son propre axe. C'est le seul cas non trivial où l'ordre n'a pas d'importance; les deux autres cas, triviaux, étant une rotation nulle (identité) ou une translation nulle.
-
--- Ce que cela dit sur l'ordre en général
-
-L'ordre n'est presque jamais indifférent. Le seul moment où il l'est révèle exactement pourquoi il compte d'habitude : faire tourner un point *après* l'avoir déplacé fait aussi tourner le déplacement lui-même, sauf quand ce déplacement pointe déjà dans la direction que la rotation laisse tranquille. C'est cette dépendance à l'ordre qui impose, dans une pose, la convention fixée une fois pour toutes : on tourne d'abord, on translate ensuite; jamais l'inverse, sauf à vouloir délibérément un résultat différent.
+Ce que cela dit sur l'ordre en général : il n'est presque jamais indifférent. Faire tourner un point après l'avoir déplacé fait aussi tourner le déplacement, sauf quand ce déplacement est sur l'axe de la rotation. Dans le cas général ci-dessus, l'ordre inverse fait partir le point en orbite autour de l'origine du monde au lieu de le faire tourner sur lui-même. C'est pourquoi la convention d'une pose est fixée une fois : on tourne d'abord, on déplace ensuite.

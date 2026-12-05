@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstdio>
 
 struct Vec3 {
@@ -31,8 +32,11 @@ Vec3 rotate(const Quat& q, const Vec3& v) {
 }
 
 Vec3 apply_pose(const Pose& pose, const Vec3& p) {
-    Vec3 rotated = rotate(pose.orientation, p);
-    return add(rotated, pose.position);
+    return add(rotate(pose.orientation, p), pose.position);
+}
+
+float propre(float v) {
+    return (std::fabs(v) < 0.00005f) ? 0.0f : v;
 }
 
 int main() {
@@ -48,8 +52,8 @@ int main() {
         return 1;
     }
 
-    Vec3 result = apply_pose(pose, point);
-    std::printf("%.4f %.4f %.4f\n", result.x, result.y, result.z);
+    Vec3 r = apply_pose(pose, point);
+    std::printf("%.4f %.4f %.4f\n", propre(r.x), propre(r.y), propre(r.z));
 
     return 0;
 }

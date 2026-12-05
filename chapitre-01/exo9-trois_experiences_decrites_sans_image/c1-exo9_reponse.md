@@ -1,9 +1,45 @@
-Applications:
-- **Dipita VR (éducation immersive)**: L'utilisateur est presque toujours assis, comme dans une salle de classe. Il tourne la tête pour observer une scène reconstituée (un corps humain en anatomie, une molécule, un monument historique). Il pointe et sélectionne des objets avec un contrôleur, sans déplacement du corps. Quand l'application simule une visite (un musée, un site historique), le déplacement se fait par téléportation plutôt que par marche réelle. La session est pensée pour de jeunes utilisateurs, donc courte et peu intense. Il n'y a quasiment aucune sollicitation du corps entier : bras, jambes et tronc restent immobiles la majeure partie du temps.
-- **Beat Saber (rythme / fitness)**: Le joueur est debout, en espace room-scale, avec deux contrôleurs en main. Il doit trancher des cubes en rythme, ce qui impose des mouvements amples des bras, des rotations du buste, et des flexions ou esquives latérales pour éviter les obstacles physiques ("murs") qui approchent. Il ne se déplace pas dans l'espace virtuel : la zone de jeu reste fixe, seul le corps bouge sur place. La tête suit le rythme, avec des mouvements rapides mais volontaires. C'est une expérience physiquement intense, proche d'un exercice cardio, mais sans aucune locomotion artificielle : ce que voit l'œil correspond exactement à ce que fait le corps. Aucun déplacement virtuel n'est imposé sans mouvement réel correspondant.
-- **Half-Life: Alyx (FPS narratif / exploration)**: Le joueur alterne entre position debout en room-scale (pour se pencher, se baisser derrière un abri, attraper des objets à portée de main) et déplacement dans un monde bien plus vaste que la pièce réelle. Ce déplacement se fait par la manette : soit en glissement continu (stick analogique), soit par téléportation, au choix dans les options. Les rotations du point de vue peuvent elles aussi être virtuelles (rotation par paliers, dite « snap turn »), sans que le corps ne tourne physiquement. Les sessions durent souvent plus d'une heure. Le joueur combine donc mouvements réels (tête, buste, bras) et mouvements simulés du corps entier dans l'espace
+Les trois applications ont été choisies de genres différents : un jeu de rythme, un jeu d'action narratif et une simulation de montagnes russes. Chaque description fait dix lignes.
 
-Classement de la moins à la plus susceptible de rendre malade:
-- **Dipita VR (risque le plus faible)** car l'expérience est essentiellement statique, assise, avec peu de déplacement virtuel continu donc expose très peu à des problèmes.
-- **Beat Saber (risque intermédiaire)** car ici, chaque mouvement visuel correspond à un mouvement corporel réel, ce qui reduit les risques.
--   **Half-Life: Alyx (risque le plus élevé)** car la combinaison ici de sessions longues, de déplacement continu simulé, et parfois de rotation virtuelle du point de vue (avec la téléportation ou les rotations par paliers, elles-mêmes déjà plus nauséeuses qu'une rotation physique de la tête.), cumule plusieurs facteurs de risque.
+**Beat Saber (rythme et sport)**  
+Le joueur est debout, en espace de jeu fixe, un contrôleur dans chaque main.  
+Il tranche des cubes qui arrivent en rythme, avec un sabre par main.  
+Cela demande des mouvements amples des bras et des rotations du buste.  
+Il doit aussi se pencher ou fléchir sur les côtés pour éviter des murs qui avancent vers lui.  
+Il ne se déplace pas dans le décor : seul son corps bouge, sur place.  
+La tête suit le rythme, avec des mouvements volontaires et rapides.  
+Il n'y a aucune rotation ni aucun déplacement imposé par l'application.  
+Ce que l'œil voit correspond donc à ce que fait le corps.  
+Les morceaux durent quelques minutes, et une séance se compose de plusieurs morceaux.  
+L'effort est physique et proche d'un exercice cardio.
+
+**Half-Life: Alyx (action et exploration)**  
+Le joueur alterne entre debout dans son espace de jeu et déplacement dans un monde bien plus grand.  
+Dans la pièce, il se baisse, se penche, attrape des objets et vise avec les bras.  
+Pour avancer plus loin, il utilise le stick du contrôleur, en déplacement continu.  
+Il peut aussi choisir un déplacement par bonds (téléportation), proposé dans les options.  
+Le point de vue peut tourner par paliers ou de façon continue, sans que le corps tourne.  
+Les sessions durent souvent plus d'une heure.  
+Une partie des mouvements est donc réelle (tête, buste, bras) et une autre est simulée.  
+Quand on avance au stick, l'œil voit un déplacement que l'oreille interne ne ressent pas.  
+Des réglages permettent de réduire cela (rotation par paliers, téléportation).  
+Les combats et les passages sombres ajoutent des mouvements brusques de la tête.
+
+**Epic Roller Coasters (simulation de montagnes russes)**  
+Le joueur est assis dans un wagon, et la page du jeu sur PlayStation l'indique comme jeu assis.  
+Il ne fait presque rien de son corps : il regarde autour de lui, parfois il tire sur des cibles.  
+Le wagon avance seul, sur un rail, à vitesse élevée.  
+Il y a des accélérations fortes, des virages, des loopings et des chutes.  
+Rien de tout cela n'est ressenti par l'oreille interne, car le corps réel ne bouge pas.  
+Le déplacement est entièrement imposé par l'application, le joueur n'a aucun contrôle.  
+Les trajets durent quelques minutes, et on les enchaîne souvent.  
+Le jeu propose un point à fixer pour réduire le malaise, mais ce n'est pas toujours efficace.  
+Une étudiante de l'université de Berkeley, qui l'a testé avec un Quest 2, rapporte avoir eu mal au cœur à cause des images qui changent vite.  
+C'est l'exact contraire de Beat Saber : tout bouge à l'écran, rien ne bouge dans le corps.
+
+**Classement de la moins à la plus susceptible de rendre malade**
+
+1. Beat Saber. Chaque mouvement vu correspond à un mouvement du corps, et rien n'est imposé à l'utilisateur. Le conflit entre l'oreille interne et l'œil est pratiquement nul.
+2. Half-Life: Alyx. Le risque est intermédiaire : la durée des sessions et le déplacement au stick créent un conflit, mais le joueur contrôle son mouvement et peut choisir des options de confort (téléportation, rotation par paliers).
+3. Epic Roller Coasters. C'est le plus risqué : accélérations et rotations violentes, imposées et non contrôlées, sans mouvement réel du corps. Meta classe en « intense » les expériences qui comportent beaucoup de mouvement de caméra ou de déplacement du joueur (https://www.meta.com/help/quest/331713305046406/), et un guide du magazine heise déconseille les montagnes russes virtuelles pour débuter (https://heise.de/-10572305).
+
+Ce classement vient de la description des applications et de ces sources, pas d'une mesure faite sur des personnes.

@@ -52,10 +52,10 @@ int main() {
 
     Vec3 point = { 0.5f, -1.0f, 2.0f };
 
-    // Methode 1 : composer, puis appliquer une seule fois
+    // Methode 1 
     Vec3 via_compose = apply_pose(composed, point);
 
-    // Methode 2 : appliquer l'enfant, puis appliquer le parent au resultat
+    // Methode 2 
     Vec3 step1 = apply_pose(child, point);
     Vec3 via_chain = apply_pose(parent, step1);
 

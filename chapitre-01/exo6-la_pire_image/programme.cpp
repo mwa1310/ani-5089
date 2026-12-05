@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -7,35 +8,39 @@ constexpr int WIDTH = 1920;
 constexpr int HEIGHT = 1080;
 constexpr int CHANNELS = 4;
 constexpr int FRAME_COUNT = 1000;
+constexpr double BUDGET_MS = 11.1; 
 
 void draw(std::vector<uint8_t>& framebuffer, uint8_t value) {
     std::fill(framebuffer.begin(), framebuffer.end(), value);
 }
 
 int main() {
-    std::vector<uint8_t> framebuffer(WIDTH * HEIGHT * CHANNELS);
-    std::vector<double> durations_ms;
-    durations_ms.reserve(FRAME_COUNT);
+    std::vector<uint8_t> framebuffer(static_cast<size_t>(WIDTH) * HEIGHT * CHANNELS);
+    std::vector<double> durees;
+    durees.reserve(FRAME_COUNT);
 
     for (int i = 0; i < FRAME_COUNT; ++i) {
-        auto start = std::chrono::high_resolution_clock::now();
+        auto debut = std::chrono::steady_clock::now();
         draw(framebuffer, static_cast<uint8_t>(i % 256));
-        auto end = std::chrono::high_resolution_clock::now();
-
-        durations_ms.push_back(
-            std::chrono::duration<double, std::milli>(end - start).count());
+        auto fin = std::chrono::steady_clock::now();
+        durees.push_back(std::chrono::duration<double, std::milli>(fin - debut).count());
     }
 
-    double worst = 0.0, total = 0.0;
-    int over_budget = 0;
-    for (double d : durations_ms) {
-        if (d > worst) worst = d;
-        if (d > 11.0) over_budget++;
-        total += d;
+    double pire = 0.0, total = 0.0;
+    int indicePire = 0, depassent = 0;
+    for (int i = 0; i < FRAME_COUNT; ++i) {
+        if (durees[i] > pire) { pire = durees[i]; indicePire = i; }
+        if (durees[i] > BUDGET_MS) ++depassent;
+        total += durees[i];
     }
 
-    std::printf("Sur %d images (dessin seul) :\n", FRAME_COUNT);
-    std::printf("- Image moyenne : %.3f ms\n", total / FRAME_COUNT);
-    std::printf("- Image la plus longue : %.3f ms\n", worst);
-    std::printf("- Images > 11 ms : %d\n", over_budget);
+    std::vector<double> tri = durees;
+    std::sort(tri.begin(), tri.end());
+
+    std::printf("Sur %d images (effacement seul, 1920 x 1080) :\n", FRAME_COUNT);
+    std::printf("Image moyenne : %.3f ms\n", total / FRAME_COUNT);
+    std::printf("Mediane : %.3f ms\n", tri[FRAME_COUNT / 2]);
+    std::printf("Image la plus longue : %.3f ms (image numero %d)\n", pire, indicePire);
+    std::printf("Images au-dessus de %.1f ms : %d\n", BUDGET_MS, depassent);
+    return 0;
 }

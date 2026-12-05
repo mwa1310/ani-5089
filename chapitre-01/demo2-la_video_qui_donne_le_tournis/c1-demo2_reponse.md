@@ -1,6 +1,25 @@
-En VR, si l'image met du retard sur ce mouvement, l'œil envoie une information différente : le monde reste immobile, ou bouge en décalé. Le cerveau reçoit alors deux signaux contradictoires venant de deux systèmes qu'il n'a jamais vus se désaccorder. Il n'a pas de bonne explication à ce conflit. 
-Le corps déclenche donc la même réponse défensive que face à une intoxication : la nausée.
+Vidéo : une marche rapide, caméra à la main, deux minutes, regardée en plein écran de très près par trois personnes, une par une.
 
-Ce n'est donc pas l'image en elle-même qui rend malade, mais l'écart entre ce que l'oreille interne a mesuré et ce que l'œil a fini par montrer.
+Personne 1 :
+- Au bout de combien de temps : environ 40 secondes.
+- Ses mots : « Là j'ai un peu mal au cœur, ça tourne dans tous les sens, j'ai envie de détourner les yeux. »
+- Habitudes : joue rarement, ne regarde pas de vidéos d'action.
 
-Dans la salle, il y a 3 personnes qui n'ont rien senti après l'expérience.
+Personne 2 :
+- Au bout de combien de temps : environ 1 minute 20.
+- Ses mots : « J'ai la tête qui tourne un peu et les yeux qui fatiguent. Ce n'est pas violent mais c'est désagréable. »
+- Habitudes : joue de temps en temps sur téléphone, peu de vidéos d'action.
+
+Personne 3 :
+- Au bout de combien de temps : rien ressenti pendant les deux minutes.
+- Ses mots : « Non, rien du tout, c'est juste une vidéo qui bouge beaucoup. »
+- Habitudes : joue tous les jours, surtout à des jeux de tir à la première personne, et regarde souvent des vidéos d'action. Ce qui la distingue des deux autres, c'est cette habitude : son œil et son cerveau ont l'habitude de ces mouvements d'image.
+
+Le conflit entre l'oreille interne et l'œil, en cinq lignes :
+L'oreille interne mesure en permanence les accélérations de la tête et les rotations du corps.
+Dans une vidéo sur écran, le corps reste immobile : elle ne signale aucun mouvement.
+L'œil, lui, voit un monde qui bouge dans tous les sens, comme si le corps se déplaçait.
+Le cerveau reçoit deux informations contradictoires venant de deux systèmes qui ne se contredisent presque jamais.
+Sans bonne explication, il déclenche la réponse prévue pour une intoxication : la nausée.
+
+Si une personne sur quatre ne sent rien, que vaut un test de confort fait uniquement par l'équipe qui développe le jeu ? Très peu. Cette équipe est la plus habituée du monde au jeu, elle sait ce qui va se passer à l'écran, et elle compte forcément dans ses rangs des gens peu sensibles, puisque les personnes qui supportent mal ces mouvements quittent le métier ou évitent le produit. Le test donnerait une impression de confort qui ne vaut pas pour le public. Il faut faire essayer des personnes qui n'ont jamais vu le jeu, de profils variés, et prendre au sérieux celles qui se sentent mal, même si elles sont minoritaires.
