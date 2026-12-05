@@ -1,0 +1,8 @@
+Ce qui m'a etonne :
+Des bandes noires floues, larges, qui suivent toutes les jonctions de la piece : le pied du mur du fond, le haut du mur sous le plafond, l'angle avec le mur de droite. Les murs et le plafond sont pourtant de simples cubes unis, avec une seule lumiere, et rien dans ma geometrie ne dessine de bande a ces endroits. Dans la zone sombre on distingue aussi une trame de petits points serres, comme un grain regulier.
+
+Le poste que j'ai coupe :
+L'occultation ambiante (SSAO), avec la variable SSAO=0 posee avant le lancement : l'interrupteur est lu au demarrage, je n'ai rien touche pendant l'execution. Le journal du programme confirme le reglage de cette execution : ombres 1, post-traitement 1, ssao 0, bloom 1, fxaa 1. Les ombres, le halo et l'anticrenelage sont donc restes allumes. Les deux captures sont l'oeil gauche a l'image 40, tete immobile, meme taille (1456 sur 1467 pixels).
+
+Ce que la comparaison a montre :
+Dans sans.png les bandes ont disparu : les murs sont unis et les aretes sont nettes. Comparees pixel par pixel, les deux images different sur toute la partie situee sous le haut du plafond (a partir de la ligne 269), avec un ecart maximal de 157 niveaux sur 255, alors que la geometrie, la camera et la lumiere sont les memes. La cause n'est donc pas dans ma scene mais dans l'effet ecran : l'occultation ambiante assombrit les jonctions de facon exageree sur ces grandes surfaces planes. Le nombre d'ordres lu par le moteur passe aussi de 600 a 596 quand elle est coupee, ce qui confirme qu'une passe a disparu. Je n'ai pas pu mesurer ce qu'elle coute en temps carte, car le moteur ne rend aucun temps GPU valide pendant mes mesures.
