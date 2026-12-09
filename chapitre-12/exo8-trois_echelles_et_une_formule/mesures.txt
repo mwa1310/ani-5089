@@ -1,3 +1,13 @@
 echelle : 1000, pixels : 4359680, gpu : 81194, cpu : 2296, cadence : 1210
 echelle : 850, pixels : 3148808, gpu : 58769, cpu : 2077, cadence : 1645
 echelle : 700, pixels : 2135952, gpu : 41027, cpu : 1751, cadence : 2336
+echelle : 1000, pixels : 4359680, gpu : 41810, cpu : 485, cadence : 2328\nechelle : 1000, pixels : 4359680, gpu : 42098, cpu : 411, cadence : 2320
+echelle : 1000, pixels : 2137408, gpu : 21729, cpu : 742, cadence : 4396
+echelle : 1000, pixels : 2137408, gpu : 21643, cpu : 473, cadence : 4485
+echelle : 1000, pixels : 1089920, gpu : 15963, cpu : 403, cadence : 6114
+echelle : 1000, pixels : 712320, gpu : 16075, cpu : 487, cadence : 5937
+echelle : 1000, pixels : 891120, gpu : 16188, cpu : 425, cadence : 5964
+echelle : 1000, pixels : 1048560, gpu : 15786, cpu : 260, cadence : 6025
+echelle : 1000, pixels : 1089920, gpu : 15727, cpu : 268, cadence : 6119
+echelle : 850, pixels : 786760, gpu : 15964, cpu : 414, cadence : 5910
+echelle : 700, pixels : 533624, gpu : 15996, cpu : 446, cadence : 6009

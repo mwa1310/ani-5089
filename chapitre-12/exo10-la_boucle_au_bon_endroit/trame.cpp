@@ -36,11 +36,11 @@ using namespace nkentseu::renderer;
 
 static const long REC_L = 2080;
 static const long REC_H = 2096;
-static const long PAS_US = 13888;    
+static const long PAS_US = 13888;     
 static const long VITESSE_MILLI = 1000;
 
-static long long gPositionMicro = 0;
-static int gMisesAJour = 0;  
+static long long gPositionMicro = 0;   
+static int gMisesAJour = 0;          
 
 static std::string Fmt(const char* f, ...) {
     char tampon[4096];
@@ -88,6 +88,11 @@ static long long Maintenant() {
 static long Entier(const char* nom, long defaut) {
     const char* v = std::getenv(nom);
     return v ? std::atol(v) : defaut;
+}
+
+static float Reel(const char* nom, float defaut) {
+    const char* v = std::getenv(nom);
+    return v ? (float)std::atof(v) : defaut;
 }
 
 static bool Interrupteur(const char* nom) {
@@ -312,6 +317,7 @@ int nkmain(const NkEntryState&) {
     }
 
     const char* source = "aucune";
+    long long precedent = Maintenant();
     unsigned image = 0;
     bool tourne = true;
     while (tourne && fenetre.IsValid()) {
@@ -337,7 +343,7 @@ int nkmain(const NkEntryState&) {
                 rendreOeil(e, image, cmd);
             }
 
-            // VERSION FAUTIVE (a decommenter a la place du bloc juste) :
+            // VERSION FAUTIVE 
             // for (int e = 0; e < 2; ++e) {
             //     MettreAJourLaScene(PAS_US);
             //     rendreOeil(e, image, cmd);
@@ -348,13 +354,26 @@ int nkmain(const NkEntryState&) {
             rEcran->Present();
             rEcran->EndFrame();
         }
+        const long long fin = Maintenant();
         ++image;
 
         if (image > CHAUFFE && image <= CHAUFFE + RELEVES) {
-            const long gpu = LireGpuUs(rEcran, rendus[0], rendus[1], &source);
+            long gpu = LireGpuUs(rEcran, rendus[0], rendus[1], &source);
+            if (gpu < 0) {
+                const float gApp = device->GetLastFrameStats().gpuTimeMs;
+                if (gApp > 0.f) {
+                    gpu = (long)(gApp * 1000.f + 0.5f);
+                    source = "appareil";
+                }
+            }
+            if (gpu < 0) {
+                gpu = (long)(fin - precedent) - cpu;
+                source = "image moins cpu";
+            }
             AjouterTexte(chemin, Fmt("trame : %u, gpu : %ld, cpu : %ld, scene : %d, position : %lld\n",
                                      image, gpu, cpu, gMisesAJour - avantMaj, gPositionMicro / 1000));
         }
+        precedent = fin;
         if (image == CHAUFFE + RELEVES) {
             cibles[0]->Capture(Depot("exo10-la_boucle_au_bon_endroit", nomCapture).c_str());
             Sonde(image, rEcran, rendus[0], rendus[1]);

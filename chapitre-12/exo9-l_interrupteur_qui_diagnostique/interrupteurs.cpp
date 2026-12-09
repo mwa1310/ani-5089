@@ -36,11 +36,11 @@ using namespace nkentseu::renderer;
 
 static const long REC_L = 2080;
 static const long REC_H = 2096;
-static const long PAS_US = 13888;   
-static const long VITESSE_MILLI = 1000;
+static const long PAS_US = 13888;    
+static const long VITESSE_MILLI = 1000; 
 
-static long long gPositionMicro = 0;  
-static int gMisesAJour = 0;            
+static long long gPositionMicro = 0;   
+static int gMisesAJour = 0;     
 
 static std::string Fmt(const char* f, ...) {
     char tampon[4096];
@@ -90,6 +90,11 @@ static long Entier(const char* nom, long defaut) {
     return v ? std::atol(v) : defaut;
 }
 
+static float Reel(const char* nom, float defaut) {
+    const char* v = std::getenv(nom);
+    return v ? (float)std::atof(v) : defaut;
+}
+
 static bool Interrupteur(const char* nom) {
     const char* v = std::getenv(nom);
     return !(v && std::strcmp(v, "0") == 0);
@@ -130,7 +135,6 @@ static NkDrawCall3D Sol(NkMeshSystem* meshes) {
     return dc;
 }
 
-// L'objet qui bouge 
 static NkDrawCall3D Mobile(NkMeshHandle cube) {
     const long long milli = gPositionMicro / 1000;
     const float x = -1.5f + (float)(milli % 3000) / 1000.f;
@@ -186,7 +190,6 @@ static long LireGpuUs(NkRenderer* ecran, NkRenderer* g, NkRenderer* d, const cha
     return -1;
 }
 
-// Sonde 
 static void Sonde(unsigned image, NkRenderer* ecran, NkRenderer* g, NkRenderer* d) {
     NkRenderer* liste[3] = { ecran, g, d };
     const char* noms[3] = { "ecran", "oeil gauche", "oeil droit" };
@@ -266,6 +269,10 @@ int nkmain(const NkEntryState&) {
     pp.ssao = Interrupteur("SSAO");
     pp.bloom = Interrupteur("BLOOM");
     pp.fxaa = Interrupteur("FXAA");
+    pp.ssaoRadius = Reel("SSAO_RAYON", pp.ssaoRadius);
+    pp.ssaoIntensity = Reel("SSAO_INTENSITE", pp.ssaoIntensity);
+    pp.ssaoBias = Reel("SSAO_BIAIS", pp.ssaoBias);
+    pp.ssaoSamples = (uint32)Entier("SSAO_ECHANTILLONS", (long)pp.ssaoSamples);
     for (int i = 0; i < 2; ++i) {
         if (ombres) {
             rendus[i]->EnableSubsystem(NK_SS_SHADOW);
@@ -281,6 +288,8 @@ int nkmain(const NkEntryState&) {
     }
     Journal("[interrupteurs] ombres %d post %d ssao %d bloom %d fxaa %d\n",
                  ombres ? 1 : 0, post ? 1 : 0, pp.ssao ? 1 : 0, pp.bloom ? 1 : 0, pp.fxaa ? 1 : 0);
+    Journal("[ssao] rayon %.3f intensite %.3f biais %.3f echantillons %u\n",
+            pp.ssaoRadius, pp.ssaoIntensity, pp.ssaoBias, pp.ssaoSamples);
 
     const NkVec3f tete = { 0.30f, 1.70f, 1.20f };
     const float demiEcart = 0.063f * 0.5f;
