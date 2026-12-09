@@ -9,3 +9,7 @@ with workspace("MaSalleWks", location="."):
         cppdialect("C++17")
         location(".")
         files(["src/**.cpp"])
+
+        # Les variables evitent que Debug et Release ecrivent au meme endroit.
+        objdir("%{wks.location}/Build/Obj/%{cfg.buildcfg}-%{cfg.system}/%{prj.name}")
+        targetdir("%{wks.location}/Build/Bin/%{cfg.buildcfg}-%{cfg.system}/%{prj.name}")
