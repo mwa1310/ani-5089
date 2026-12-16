@@ -11,3 +11,4 @@ echelle : 1000, pixels : 1048560, gpu : 15786, cpu : 260, cadence : 6025
 echelle : 1000, pixels : 1089920, gpu : 15727, cpu : 268, cadence : 6119
 echelle : 850, pixels : 786760, gpu : 15964, cpu : 414, cadence : 5910
 echelle : 700, pixels : 533624, gpu : 15996, cpu : 446, cadence : 6009
+echelle : 1000, pixels : 4359680, gpu : 80009, cpu : 995, cadence : 1238

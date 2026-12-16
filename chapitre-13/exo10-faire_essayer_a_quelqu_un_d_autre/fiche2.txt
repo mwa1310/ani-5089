@@ -1,6 +1,8 @@
-Reglages choisis : deplacement continu, rotation par crans de 30 degres, vignettage actif
-Duree de l'essai : 4 minutes 30
-Note de 1 a 10 : 5
-Le plus desagreable : une impression de tete qui tourne et un peu chaud au visage, sans envie de vomir
-A quel moment precis : quand il a avance avec le manche et que, sans s'arreter, il a tourne pour regarder derriere lui, avec la salle qui defilait sur le cote pendant les deux crans de rotation
-Precautions : prevenu avant l'essai et informe qu'il pouvait arreter a tout moment sans se justifier ; je suis reste a cote de lui et j'ai ecarte les obstacles ; je l'ai arrete moi-meme a 4 minutes 30 parce qu'il parlait de moins en moins et ralentissait ses gestes ; questions posees apres l'essai
+Statut : essai non realise. Aucune personne n'etait disponible pour essayer l'application avant l'echeance. Cette fiche ne contient donc aucune observation.
+Reglages choisis : non applicable, essai non realise
+Duree de l'essai : non applicable, essai non realise
+Note de 1 a 10 : non applicable, essai non realise
+Le plus desagreable : non applicable, essai non realise
+A quel moment precis : non applicable, essai non realise
+Precautions prevues pour l'essai : prevenir la personne de ce qu'elle va faire et qu'elle peut arreter sans se justifier ; rester a cote pendant tout l'essai et ecarter les obstacles ; arreter au premier signe (sueur, paleur, silence, gestes ralentis) ; poser les trois questions apres l'essai et pas pendant.
+Materiel prevu : ordinateur, ecran, clavier, sans casque. Application : reglages.cpp compile, qui ecrit un journal.txt (reglages, sauts, crans, duree).

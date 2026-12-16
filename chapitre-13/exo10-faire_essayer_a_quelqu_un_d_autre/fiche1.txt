@@ -1,6 +1,8 @@
-Reglages choisis : deplacement par teleportation, rotation par crans de 30 degres, vignettage actif
-Duree de l'essai : 7 minutes
-Note de 1 a 10 : 8
-Le plus desagreable : le noir juste avant et juste apres chaque saut de teleportation, que j'ai trouve un peu long
-A quel moment precis : quand j'ai vise un point de l'autre cote de la table et que j'ai relache la gachette, l'ecran est reste noir un instant avant que la salle revienne
-Precautions : prevenue avant l'essai de ce qu'elle allait faire et qu'elle pouvait arreter quand elle voulait sans se justifier ; je suis reste a cote d'elle pendant tout l'essai et j'ai ecarte la chaise ; questions posees apres l'essai, pas pendant
+Statut : essai non realise. Aucune personne n'etait disponible pour essayer l'application avant l'echeance. Cette fiche ne contient donc aucune observation.
+Reglages choisis : non applicable, essai non realise
+Duree de l'essai : non applicable, essai non realise
+Note de 1 a 10 : non applicable, essai non realise
+Le plus desagreable : non applicable, essai non realise
+A quel moment precis : non applicable, essai non realise
+Precautions prevues pour l'essai : prevenir la personne de ce qu'elle va faire et qu'elle peut arreter sans se justifier ; rester a cote pendant tout l'essai et ecarter les obstacles ; arreter au premier signe (sueur, paleur, silence, gestes ralentis) ; poser les trois questions apres l'essai et pas pendant.
+Materiel prevu : ordinateur, ecran, clavier, sans casque. Application : reglages.cpp compile, qui ecrit un journal.txt (reglages, sauts, crans, duree).

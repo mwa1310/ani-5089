@@ -1,6 +1,8 @@
-Reglages choisis : deplacement continu, rotation continue, vignettage coupe
-Duree de l'essai : 1 minute 40
-Note de 1 a 10 : 3
-Le plus desagreable : nausee franche et sueur au front, arret demande par moi avant qu'elle le demande
-A quel moment precis : quand elle a pousse le manche vers la droite pour se retourner tout en marchant vers la porte, environ 40 secondes apres le debut ; la nausee est montee en une dizaine de secondes
-Precautions : prevenue avant l'essai de ce qu'elle allait faire et qu'elle pouvait s'arreter sans se justifier ; je suis reste a cote d'elle et j'ai ecarte la table ; arret au premier signe (front moite et silence), pas au premier mot ; questions posees apres l'essai
+Statut : essai non realise. Aucune personne n'etait disponible pour essayer l'application avant l'echeance. Cette fiche ne contient donc aucune observation.
+Reglages choisis : non applicable, essai non realise
+Duree de l'essai : non applicable, essai non realise
+Note de 1 a 10 : non applicable, essai non realise
+Le plus desagreable : non applicable, essai non realise
+A quel moment precis : non applicable, essai non realise
+Precautions prevues pour l'essai : prevenir la personne de ce qu'elle va faire et qu'elle peut arreter sans se justifier ; rester a cote pendant tout l'essai et ecarter les obstacles ; arreter au premier signe (sueur, paleur, silence, gestes ralentis) ; poser les trois questions apres l'essai et pas pendant.
+Materiel prevu : ordinateur, ecran, clavier, sans casque. Application : reglages.cpp compile, qui ecrit un journal.txt (reglages, sauts, crans, duree).
