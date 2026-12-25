@@ -25,12 +25,14 @@
 #include "NKXR/NKXR.h"
 #include "NKEvent/NkEventSystem.h"
 #include "NKEvent/NkWindowEvent.h"
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -40,8 +42,8 @@ using namespace nkentseu::xr;
 
 static const int CAPTURE_L = 1280;
 static const int CAPTURE_H = 720;
-static const uint16_t PORT_A = 7781;
-static const uint16_t PORT_B = 7782;
+static const uint16_t PORT_POSES = 7780;
+static const int64_t PERIODE_ENVOI_MS = 50;
 
 #ifdef _WIN32
 using SocketId = SOCKET;
@@ -103,6 +105,11 @@ struct EtatDistant {
     NkXrPose mainDroite{};
     NkVec3f couleur{ 0.8f, 0.8f, 0.8f };
 };
+
+static int64_t HorlogeSystemeMs() {
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    return std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+}
 
 static NkVec3f Normaliser(const NkVec3f& v) {
     const float n = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
@@ -190,13 +197,18 @@ static NkVec3f CouleurParticipant(uint32_t id) {
     return { 0.22f, 0.78f, 0.45f };
 }
 
-static SocketId CreerSocketLocal(uint16_t port) {
+static SocketId CreerSocketReseau(uint16_t port, bool partagerPort) {
     SocketId s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (s == SOCKET_INVALIDE) {
         return SOCKET_INVALIDE;
     }
     int oui = 1;
-    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&oui), sizeof(oui));
+    if (partagerPort) {
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR,
+            reinterpret_cast<const char*>(&oui), sizeof(oui));
+    }
+    setsockopt(s, SOL_SOCKET, SO_BROADCAST,
+        reinterpret_cast<const char*>(&oui), sizeof(oui));
     if (!RendreNonBloquant(s)) {
         FermerSocket(s);
         return SOCKET_INVALIDE;
@@ -204,7 +216,7 @@ static SocketId CreerSocketLocal(uint16_t port) {
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(port);
-    inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
         FermerSocket(s);
         return SOCKET_INVALIDE;
@@ -212,22 +224,24 @@ static SocketId CreerSocketLocal(uint16_t port) {
     return s;
 }
 
-static void EnvoyerPaquet(SocketId s, uint16_t portCible, const PaquetParticipant& pkt) {
+static void DiffuserPose(SocketId s, const PaquetParticipant& pkt) {
     sockaddr_in dst{};
     dst.sin_family = AF_INET;
-    dst.sin_port = htons(portCible);
-    inet_pton(AF_INET, "127.0.0.1", &dst.sin_addr);
+    dst.sin_port = htons(PORT_POSES);
+    dst.sin_addr.s_addr = htonl(INADDR_BROADCAST);
     sendto(s, reinterpret_cast<const char*>(&pkt), static_cast<int>(sizeof(pkt)), 0,
         reinterpret_cast<sockaddr*>(&dst), sizeof(dst));
 }
 
-static void RecevoirPaquets(SocketId s, uint32_t monId, std::unordered_map<uint32_t, EtatDistant>& distants,
-                            int& ignoresSoi, int& appliques) {
+static void RecevoirPoses(SocketId s, uint32_t monId,
+                          std::unordered_map<uint32_t, EtatDistant>& distants,
+                          int& ignoresSoi, int& appliques) {
     for (;;) {
         PaquetParticipant pkt{};
         sockaddr_in src{};
         socklen_t slen = sizeof(src);
-        const int recu = recvfrom(s, reinterpret_cast<char*>(&pkt), static_cast<int>(sizeof(pkt)), 0,
+        const int recu = recvfrom(s, reinterpret_cast<char*>(&pkt),
+            static_cast<int>(sizeof(pkt)), 0,
             reinterpret_cast<sockaddr*>(&src), &slen);
         if (recu != static_cast<int>(sizeof(pkt))) {
             break;
@@ -249,19 +263,22 @@ static void RecevoirPaquets(SocketId s, uint32_t monId, std::unordered_map<uint3
     }
 }
 
-static NkDrawCall3D PavePose(NkMeshHandle mesh, const NkXrPose& pose, const NkVec3f& taille, const NkVec3f& teinte) {
+static NkDrawCall3D PavePose(NkMeshHandle mesh, const NkXrPose& pose,
+                             const NkVec3f& taille, const NkVec3f& teinte) {
     NkDrawCall3D dc;
     dc.mesh = mesh;
     dc.transform = pose.ToMat4() * NkMat4f::Scale(taille);
     dc.tint = teinte;
     dc.castShadow = false;
-    const float r = 0.5f * std::sqrt(taille.x * taille.x + taille.y * taille.y + taille.z * taille.z) + 0.05f;
+    const float r = 0.5f * std::sqrt(
+        taille.x * taille.x + taille.y * taille.y + taille.z * taille.z) + 0.05f;
     dc.aabb.min = { pose.position.x - r, pose.position.y - r, pose.position.z - r };
     dc.aabb.max = { pose.position.x + r, pose.position.y + r, pose.position.z + r };
     return dc;
 }
 
-static NkDrawCall3D PaveSimple(NkMeshHandle mesh, const NkVec3f& centre, const NkVec3f& taille, const NkVec3f& teinte) {
+static NkDrawCall3D PaveSimple(NkMeshHandle mesh, const NkVec3f& centre,
+                               const NkVec3f& taille, const NkVec3f& teinte) {
     NkXrPose p{};
     p.position = centre;
     return PavePose(mesh, p, taille, teinte);
@@ -272,11 +289,13 @@ static void SoumettreParticipant(NkRender3D* r3d, NkMeshHandle cube, const EtatD
 
     NkXrPose decalageVisiere{};
     decalageVisiere.position = { 0.0f, 0.02f, -0.088f };
-    r3d->Submit(PavePose(cube, p.tete * decalageVisiere, { 0.16f, 0.055f, 0.024f }, { 0.96f, 0.98f, 1.0f }));
+    r3d->Submit(PavePose(cube, p.tete * decalageVisiere,
+        { 0.16f, 0.055f, 0.024f }, { 0.96f, 0.98f, 1.0f }));
 
     NkXrPose decalageNez{};
     decalageNez.position = { 0.0f, 0.02f, -0.115f };
-    r3d->Submit(PavePose(cube, p.tete * decalageNez, { 0.032f, 0.032f, 0.055f }, { 0.12f, 0.14f, 0.18f }));
+    r3d->Submit(PavePose(cube, p.tete * decalageNez,
+        { 0.032f, 0.032f, 0.055f }, { 0.12f, 0.14f, 0.18f }));
 
     const NkVec3f teinteMain = {
         p.couleur.x * 0.85f + 0.15f,
@@ -305,86 +324,44 @@ int nkmain(const NkEntryState&) {
     }
 #endif
 
-    const char* dossierSortie = std::getenv("SORTIE_EXO9");
-    auto CheminSortie = [&](const char* nom) -> std::string {
-        if (dossierSortie != nullptr && dossierSortie[0] != '\0') {
-            return std::string(dossierSortie) + "/" + nom;
-        }
-        return nom;
-    };
+    uint32_t monId = 1;
+    const char* envId = std::getenv("ID_PARTICIPANT");
+    if (envId != nullptr && envId[0] != '\0') {
+        monId = static_cast<uint32_t>(std::atoi(envId));
+    }
+    const char* envCapture = std::getenv("FICHIER_CAPTURE");
+    const char* envDiag = std::getenv("FICHIER_DIAG");
+    int64_t instantCaptureMs = 0;
+    const char* envInstant = std::getenv("CAPTURE_EPOCH_MS");
+    if (envInstant != nullptr && envInstant[0] != '\0') {
+        instantCaptureMs = std::atoll(envInstant);
+    }
+    int dureeMs = 0;
+    const char* envDuree = std::getenv("DUREE_MS");
+    if (envDuree != nullptr && envDuree[0] != '\0') {
+        dureeMs = std::atoi(envDuree);
+    }
 
-    SocketId sockA = CreerSocketLocal(PORT_A);
-    SocketId sockB = CreerSocketLocal(PORT_B);
-    if (sockA == SOCKET_INVALIDE || sockB == SOCKET_INVALIDE) {
-        FermerSocket(sockA);
-        FermerSocket(sockB);
+    SocketId sockEcoute = CreerSocketReseau(PORT_POSES, true);
+    SocketId sockEnvoi = CreerSocketReseau(0, false);
+    if (sockEcoute == SOCKET_INVALIDE || sockEnvoi == SOCKET_INVALIDE) {
+        FermerSocket(sockEcoute);
+        FermerSocket(sockEnvoi);
 #ifdef _WIN32
         WSACleanup();
 #endif
         return 2;
     }
 
-    NkXrPose teteA{};
-    teteA.position = { -1.10f, 1.62f, 0.15f };
-    teteA.orientation = OrienterVers({ 1.0f, -0.08f, -0.15f }, { 0.0f, 1.0f, 0.0f });
-
-    NkXrPose mainGA{};
-    mainGA.position = { -0.78f, 1.82f, -0.22f };
-    mainGA.orientation = OrienterVers({ 0.75f, 0.55f, -0.25f }, { 0.0f, 1.0f, 0.0f });
-
-    NkXrPose mainDA{};
-    mainDA.position = { -0.62f, 1.24f, 0.42f };
-    mainDA.orientation = OrienterVers({ 0.85f, -0.30f, -0.40f }, { 0.0f, 1.0f, 0.0f });
-
-    NkXrPose teteB{};
-    teteB.position = { 1.10f, 1.62f, -0.15f };
-    teteB.orientation = OrienterVers({ -1.0f, -0.08f, 0.15f }, { 0.0f, 1.0f, 0.0f });
-
-    NkXrPose mainGB{};
-    mainGB.position = { 0.64f, 1.24f, 0.18f };
-    mainGB.orientation = OrienterVers({ -0.85f, -0.35f, -0.20f }, { 0.0f, 1.0f, 0.0f });
-
-    NkXrPose mainDB{};
-    mainDB.position = { 0.80f, 1.84f, -0.48f };
-    mainDB.orientation = OrienterVers({ -0.70f, 0.60f, 0.25f }, { 0.0f, 1.0f, 0.0f });
-
-    PaquetParticipant pktA{};
-    pktA.idParticipant = 1;
-    pktA.numeroTrame = 42;
-    pktA.tete = VersReseau(teteA);
-    pktA.mainGauche = VersReseau(mainGA);
-    pktA.mainDroite = VersReseau(mainDA);
-
-    PaquetParticipant pktB{};
-    pktB.idParticipant = 2;
-    pktB.numeroTrame = 42;
-    pktB.tete = VersReseau(teteB);
-    pktB.mainGauche = VersReseau(mainGB);
-    pktB.mainDroite = VersReseau(mainDB);
-
-    EnvoyerPaquet(sockA, PORT_A, pktA);
-    EnvoyerPaquet(sockA, PORT_B, pktA);
-    EnvoyerPaquet(sockB, PORT_A, pktB);
-    EnvoyerPaquet(sockB, PORT_B, pktB);
-
-    std::unordered_map<uint32_t, EtatDistant> distantsA;
-    std::unordered_map<uint32_t, EtatDistant> distantsB;
-    int ignoresA = 0;
-    int appliquesA = 0;
-    int ignoresB = 0;
-    int appliquesB = 0;
-
-    RecevoirPaquets(sockA, 1, distantsA, ignoresA, appliquesA);
-    RecevoirPaquets(sockB, 2, distantsB, ignoresB, appliquesB);
-
+    const std::string titreFenetre = "Participant " + std::to_string(monId);
     NkWindowConfig cfgFenetre;
-    cfgFenetre.title = "Trois cubes et une couleur - Chapitre 15 Exo 9";
+    cfgFenetre.title = titreFenetre.c_str();
     cfgFenetre.width = CAPTURE_L;
     cfgFenetre.height = CAPTURE_H;
     NkWindow fenetre(cfgFenetre);
     if (!fenetre.IsValid()) {
-        FermerSocket(sockA);
-        FermerSocket(sockB);
+        FermerSocket(sockEcoute);
+        FermerSocket(sockEnvoi);
 #ifdef _WIN32
         WSACleanup();
 #endif
@@ -397,19 +374,20 @@ int nkmain(const NkEntryState&) {
     devInit.height = fenetre.GetSize().y;
     NkIDevice* device = NkDeviceFactory::CreateAutoDetect(devInit);
     if (device == nullptr) {
-        FermerSocket(sockA);
-        FermerSocket(sockB);
+        FermerSocket(sockEcoute);
+        FermerSocket(sockEnvoi);
 #ifdef _WIN32
         WSACleanup();
 #endif
         return 4;
     }
 
-    NkRenderer* rEcran = NkRenderer::Create(device, NkRendererConfig::For2D(devInit.api, devInit.width, devInit.height));
+    NkRenderer* rEcran = NkRenderer::Create(device,
+        NkRendererConfig::For2D(devInit.api, devInit.width, devInit.height));
     if (rEcran == nullptr || !rEcran->Initialize()) {
         NkDeviceFactory::Destroy(device);
-        FermerSocket(sockA);
-        FermerSocket(sockB);
+        FermerSocket(sockEcoute);
+        FermerSocket(sockEnvoi);
 #ifdef _WIN32
         WSACleanup();
 #endif
@@ -424,13 +402,13 @@ int nkmain(const NkEntryState&) {
     od.colorFmt = NkGPUFormat::NK_RGBA8_UNORM;
     od.readable = true;
     od.readback = true;
-    od.name = "Vue_Partagee_Exo9";
+    od.name = "Vue_Participant_Exo9";
     NkOffscreenTarget* cible = rEcran->CreateOffscreen(od);
     if (cible == nullptr) {
         NkRenderer::Destroy(rEcran);
         NkDeviceFactory::Destroy(device);
-        FermerSocket(sockA);
-        FermerSocket(sockB);
+        FermerSocket(sockEcoute);
+        FermerSocket(sockEnvoi);
 #ifdef _WIN32
         WSACleanup();
 #endif
@@ -446,8 +424,8 @@ int nkmain(const NkEntryState&) {
     if (rSalle == nullptr || !rSalle->Initialize()) {
         NkRenderer::Destroy(rEcran);
         NkDeviceFactory::Destroy(device);
-        FermerSocket(sockA);
-        FermerSocket(sockB);
+        FermerSocket(sockEcoute);
+        FermerSocket(sockEnvoi);
 #ifdef _WIN32
         WSACleanup();
 #endif
@@ -463,30 +441,46 @@ int nkmain(const NkEntryState&) {
     std::vector<NkDrawCall3D> decor;
     NkDrawCall3D sol;
     sol.mesh = plan;
-    sol.transform = NkMat4f::Translate({ 0.0f, 0.0f, 0.0f }) * NkMat4f::Scale({ 7.0f, 1.0f, 7.0f });
+    sol.transform = NkMat4f::Translate({ 0.0f, 0.0f, 0.0f }) *
+        NkMat4f::Scale({ 7.0f, 1.0f, 7.0f });
     sol.tint = { 0.42f, 0.40f, 0.36f };
     sol.castShadow = false;
     sol.aabb.min = { -3.5f, -0.01f, -3.5f };
     sol.aabb.max = { 3.5f, 0.01f, 3.5f };
     decor.push_back(sol);
 
-    decor.push_back(PaveSimple(cube, { 0.0f, 1.6f, -3.5f }, { 7.0f, 3.2f, 0.1f }, { 0.72f, 0.71f, 0.68f }));
-    decor.push_back(PaveSimple(cube, { 0.0f, 1.6f, 3.5f }, { 7.0f, 3.2f, 0.1f }, { 0.68f, 0.70f, 0.74f }));
-    decor.push_back(PaveSimple(cube, { -3.5f, 1.6f, 0.0f }, { 0.1f, 3.2f, 7.0f }, { 0.74f, 0.70f, 0.66f }));
-    decor.push_back(PaveSimple(cube, { 3.5f, 1.6f, 0.0f }, { 0.1f, 3.2f, 7.0f }, { 0.66f, 0.72f, 0.70f }));
-    decor.push_back(PaveSimple(cube, { 0.0f, 3.2f, 0.0f }, { 7.0f, 0.1f, 7.0f }, { 0.85f, 0.85f, 0.85f }));
+    decor.push_back(PaveSimple(cube, { 0.0f, 1.6f, -3.5f },
+        { 7.0f, 3.2f, 0.1f }, { 0.72f, 0.71f, 0.68f }));
+    decor.push_back(PaveSimple(cube, { 0.0f, 1.6f, 3.5f },
+        { 7.0f, 3.2f, 0.1f }, { 0.68f, 0.70f, 0.74f }));
+    decor.push_back(PaveSimple(cube, { -3.5f, 1.6f, 0.0f },
+        { 0.1f, 3.2f, 7.0f }, { 0.74f, 0.70f, 0.66f }));
+    decor.push_back(PaveSimple(cube, { 3.5f, 1.6f, 0.0f },
+        { 0.1f, 3.2f, 7.0f }, { 0.66f, 0.72f, 0.70f }));
+    decor.push_back(PaveSimple(cube, { 0.0f, 3.2f, 0.0f },
+        { 7.0f, 0.1f, 7.0f }, { 0.85f, 0.85f, 0.85f }));
 
-    decor.push_back(PaveSimple(cube, { 0.0f, 0.45f, 0.0f }, { 0.70f, 0.90f, 0.70f }, { 0.50f, 0.36f, 0.24f }));
-    decor.push_back(PaveSimple(cube, { 0.0f, 1.02f, 0.0f }, { 0.22f, 0.22f, 0.22f }, { 0.18f, 0.78f, 0.34f }));
-    decor.push_back(PaveSimple(cube, { -3.40f, 1.85f, -1.20f }, { 0.06f, 0.65f, 1.10f }, { 0.20f, 0.42f, 0.72f }));
-    decor.push_back(PaveSimple(cube, { 3.40f, 1.85f, 1.20f }, { 0.06f, 0.65f, 1.10f }, { 0.78f, 0.32f, 0.22f }));
+    decor.push_back(PaveSimple(cube, { 0.0f, 0.45f, 0.0f },
+        { 0.70f, 0.90f, 0.70f }, { 0.50f, 0.36f, 0.24f }));
+    decor.push_back(PaveSimple(cube, { 0.0f, 1.02f, 0.0f },
+        { 0.22f, 0.22f, 0.22f }, { 0.18f, 0.78f, 0.34f }));
+    decor.push_back(PaveSimple(cube, { -3.40f, 1.85f, -1.20f },
+        { 0.06f, 0.65f, 1.10f }, { 0.20f, 0.42f, 0.72f }));
+    decor.push_back(PaveSimple(cube, { 3.40f, 1.85f, 1.20f },
+        { 0.06f, 0.65f, 1.10f }, { 0.78f, 0.32f, 0.22f }));
 
-    const char* nomsVues[2] = { "vue-a.png", "vue-b.png" };
-    int etape = 0;
-    int sousImage = 0;
+    std::unordered_map<uint32_t, EtatDistant> distants;
+    int ignoresSoi = 0;
+    int appliques = 0;
+    uint32_t numeroTrame = 0;
+    const int64_t debutMs = HorlogeSystemeMs();
+    int64_t dernierEnvoiMs = debutMs - PERIODE_ENVOI_MS;
+    bool captureFaite = false;
+    int64_t instantCaptureReel = 0;
+    uint32_t trameDistanteCapture = 0;
+
     bool tourne = true;
-
-    while (tourne && fenetre.IsValid() && etape < 2) {
+    while (tourne && fenetre.IsValid()) {
         NkEvent* ev = nullptr;
         while (NkEvents().PollEvent(ev)) {
             if (ev->As<NkWindowCloseEvent>() != nullptr) {
@@ -497,10 +491,45 @@ int nkmain(const NkEntryState&) {
             break;
         }
 
-        const NkXrPose& maTete = (etape == 0) ? teteA : teteB;
-        const std::unordered_map<uint32_t, EtatDistant>& mesDistants = (etape == 0) ? distantsA : distantsB;
-        const NkVec3f avantCam = maTete.orientation * NkVec3f(0.0f, 0.0f, -1.0f);
+        const int64_t nowMs = HorlogeSystemeMs();
+        const float phase = static_cast<float>(nowMs % 4000) * 0.0015708f;
+        const float balancement = 0.08f * std::sin(phase);
 
+        NkXrPose maTete{};
+        NkXrPose maMainG{};
+        NkXrPose maMainD{};
+        if (monId == 1) {
+            maTete.position = { -1.10f, 1.62f, 0.15f };
+            maTete.orientation = OrienterVers({ 1.0f, -0.08f, -0.15f }, { 0.0f, 1.0f, 0.0f });
+            maMainG.position = { -0.78f, 1.82f + balancement, -0.22f };
+            maMainG.orientation = OrienterVers({ 0.75f, 0.55f, -0.25f }, { 0.0f, 1.0f, 0.0f });
+            maMainD.position = { -0.62f, 1.24f, 0.42f };
+            maMainD.orientation = OrienterVers({ 0.85f, -0.30f, -0.40f }, { 0.0f, 1.0f, 0.0f });
+        }
+        else {
+            maTete.position = { 1.10f, 1.62f, -0.15f };
+            maTete.orientation = OrienterVers({ -1.0f, -0.08f, 0.15f }, { 0.0f, 1.0f, 0.0f });
+            maMainG.position = { 0.64f, 1.24f, 0.18f };
+            maMainG.orientation = OrienterVers({ -0.85f, -0.35f, -0.20f }, { 0.0f, 1.0f, 0.0f });
+            maMainD.position = { 0.80f, 1.84f + balancement, -0.48f };
+            maMainD.orientation = OrienterVers({ -0.70f, 0.60f, 0.25f }, { 0.0f, 1.0f, 0.0f });
+        }
+
+        if (nowMs - dernierEnvoiMs >= PERIODE_ENVOI_MS) {
+            numeroTrame += 1;
+            PaquetParticipant pkt{};
+            pkt.idParticipant = monId;
+            pkt.numeroTrame = numeroTrame;
+            pkt.tete = VersReseau(maTete);
+            pkt.mainGauche = VersReseau(maMainG);
+            pkt.mainDroite = VersReseau(maMainD);
+            DiffuserPose(sockEnvoi, pkt);
+            dernierEnvoiMs = nowMs;
+        }
+
+        RecevoirPoses(sockEcoute, monId, distants, ignoresSoi, appliques);
+
+        const NkVec3f avantCam = maTete.orientation * NkVec3f(0.0f, 0.0f, -1.0f);
         if (rEcran->BeginFrame()) {
             NkICommandBuffer* cmd = rEcran->GetCmd();
             NkRender3D* r3d = rSalle->GetRender3D();
@@ -512,7 +541,11 @@ int nkmain(const NkEntryState&) {
 
             NkCamera3DData cd;
             cd.position = maTete.position;
-            cd.target = { maTete.position.x + avantCam.x, maTete.position.y + avantCam.y, maTete.position.z + avantCam.z };
+            cd.target = {
+                maTete.position.x + avantCam.x,
+                maTete.position.y + avantCam.y,
+                maTete.position.z + avantCam.z
+            };
             cd.up = { 0.0f, 1.0f, 0.0f };
             cd.fovY = 72.0f;
             cd.aspect = static_cast<float>(CAPTURE_L) / static_cast<float>(CAPTURE_H);
@@ -521,7 +554,7 @@ int nkmain(const NkEntryState&) {
 
             NkSceneContext sctx;
             sctx.camera = NkCamera3D(cd);
-            sctx.time = static_cast<float>(etape * 10 + sousImage) / 60.0f;
+            sctx.time = static_cast<float>(numeroTrame) / 20.0f;
             r3d->SetIBLStrength(0.35f);
             sctx.lights.PushBack(LumiereSalle());
 
@@ -529,41 +562,55 @@ int nkmain(const NkEntryState&) {
             for (size_t i = 0; i < decor.size(); ++i) {
                 r3d->Submit(decor[i]);
             }
-            for (const auto& kv : mesDistants) {
+            for (const auto& kv : distants) {
                 SoumettreParticipant(r3d, cube, kv.second);
             }
             if (auto* graph = rSalle->GetRenderGraph()) {
                 graph->Execute(cmd);
             }
             if (auto* r2d = rEcran->GetRender2D()) {
-                r2d->DrawImage(cible->GetColorResult(), { 0.0f, 0.0f, static_cast<float>(devInit.width), static_cast<float>(devInit.height) });
+                r2d->DrawImage(cible->GetColorResult(), { 0.0f, 0.0f,
+                    static_cast<float>(devInit.width), static_cast<float>(devInit.height) });
             }
 
             rEcran->Present();
             rEcran->EndFrame();
 
-            sousImage += 1;
-            if (sousImage >= 8) {
-                cible->Capture(CheminSortie(nomsVues[etape]).c_str());
-                etape += 1;
-                sousImage = 0;
+            if (!captureFaite && envCapture != nullptr && envCapture[0] != '\0' &&
+                !distants.empty() &&
+                (instantCaptureMs == 0 || nowMs >= instantCaptureMs)) {
+                cible->Capture(envCapture);
+                captureFaite = true;
+                instantCaptureReel = nowMs;
+                trameDistanteCapture = distants.begin()->second.dernierNumero;
             }
         }
+
+        if (dureeMs > 0 && nowMs - debutMs >= dureeMs) {
+            tourne = false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 
-    FILE* fDiag = std::fopen("mesures_ch15_exo9.txt", "wb");
-    if (fDiag != nullptr) {
-        std::fprintf(fDiag, "taillePaquet %zu trame %u\n", sizeof(PaquetParticipant), pktA.numeroTrame);
-        std::fprintf(fDiag, "machineA ignoresSoi %d appliques %d distants %zu\n", ignoresA, appliquesA, distantsA.size());
-        std::fprintf(fDiag, "machineB ignoresSoi %d appliques %d distants %zu\n", ignoresB, appliquesB, distantsB.size());
-        std::fclose(fDiag);
+    if (envDiag != nullptr && envDiag[0] != '\0') {
+        FILE* fDiag = std::fopen(envDiag, "wb");
+        if (fDiag != nullptr) {
+            std::fprintf(fDiag, "id %u taillePaquet %zu tramesEnvoyees %u\n",
+                monId, sizeof(PaquetParticipant), numeroTrame);
+            std::fprintf(fDiag, "ignoresSoi %d appliques %d distants %zu\n",
+                ignoresSoi, appliques, distants.size());
+            std::fprintf(fDiag, "captureFaite %d epochMs %lld trameDistante %u\n",
+                captureFaite ? 1 : 0, static_cast<long long>(instantCaptureReel),
+                trameDistanteCapture);
+            std::fclose(fDiag);
+        }
     }
 
     NkRenderer::Destroy(rSalle);
     NkRenderer::Destroy(rEcran);
     NkDeviceFactory::Destroy(device);
-    FermerSocket(sockA);
-    FermerSocket(sockB);
+    FermerSocket(sockEcoute);
+    FermerSocket(sockEnvoi);
 #ifdef _WIN32
     WSACleanup();
 #endif

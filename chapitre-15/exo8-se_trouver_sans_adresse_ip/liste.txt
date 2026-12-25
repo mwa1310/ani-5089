@@ -1,2 +1,2 @@
-hote : machine-a, port : 7777, age : 802
-hote : machine-b, port : 7777, age : 546
+hote : machine-b, port : 7778, age : 925
+hote : machine-a, port : 7777, age : 815

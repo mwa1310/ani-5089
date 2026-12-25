@@ -39,7 +39,7 @@ using namespace nkentseu;
 using namespace nkentseu::renderer;
 
 static const uint16_t PORT_BALISE = 7776;
-static const uint16_t PORT_JEU = 7777;
+static const uint16_t PORT_JEU_DEFAUT = 7777;
 static const int64_t PERIODE_BALISE_MS = 1000;
 static const int64_t PEREMPTION_HOTE_MS = 3000;
 static const int ECRAN_L = 1024;
@@ -74,14 +74,17 @@ static bool RendreNonBloquant(SocketId s) {
 }
 #endif
 
+#pragma pack(push, 1)
 struct PaquetBalise {
     char magie[4];
     uint16_t portJeu;
     uint16_t reserve;
     char nomHote[32];
 };
+#pragma pack(pop)
 
 struct EntreeHote {
+    std::string cle;
     std::string adresse;
     std::string nom;
     uint16_t portJeu = 0;
@@ -93,15 +96,19 @@ static int64_t TempsMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
 }
 
-static SocketId CreerSocketUdp(const char* ipLocale, uint16_t port, bool autoriserBroadcast) {
+static SocketId CreerSocketUdp(uint16_t port, bool autoriserBroadcast, bool partagerPort) {
     SocketId s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (s == SOCKET_INVALIDE) {
         return SOCKET_INVALIDE;
     }
     int oui = 1;
-    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&oui), sizeof(oui));
+    if (partagerPort) {
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR,
+            reinterpret_cast<const char*>(&oui), sizeof(oui));
+    }
     if (autoriserBroadcast) {
-        setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&oui), sizeof(oui));
+        setsockopt(s, SOL_SOCKET, SO_BROADCAST,
+            reinterpret_cast<const char*>(&oui), sizeof(oui));
     }
     if (!RendreNonBloquant(s)) {
         FermerSocket(s);
@@ -110,12 +117,7 @@ static SocketId CreerSocketUdp(const char* ipLocale, uint16_t port, bool autoris
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(port);
-    if (ipLocale == nullptr || ipLocale[0] == '\0') {
-        addr.sin_addr.s_addr = htonl(INADDR_ANY);
-    }
-    else {
-        inet_pton(AF_INET, ipLocale, &addr.sin_addr);
-    }
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
         FermerSocket(s);
         return SOCKET_INVALIDE;
@@ -123,20 +125,19 @@ static SocketId CreerSocketUdp(const char* ipLocale, uint16_t port, bool autoris
     return s;
 }
 
-static bool EnvoyerBalise(SocketId s, const char* ipCible, uint16_t portCible, const char* nomHote, uint16_t portJeu) {
+static bool DiffuserBalise(SocketId s, const std::string& nomHote, uint16_t portJeu) {
     PaquetBalise pkt{};
     std::memcpy(pkt.magie, "VRBK", 4);
     pkt.portJeu = htons(portJeu);
     pkt.reserve = 0;
-    std::snprintf(pkt.nomHote, sizeof(pkt.nomHote), "%s", nomHote);
+    std::snprintf(pkt.nomHote, sizeof(pkt.nomHote), "%s", nomHote.c_str());
 
     sockaddr_in dst{};
     dst.sin_family = AF_INET;
-    dst.sin_port = htons(portCible);
-    if (inet_pton(AF_INET, ipCible, &dst.sin_addr) != 1) {
-        return false;
-    }
-    const int envoye = sendto(s, reinterpret_cast<const char*>(&pkt), static_cast<int>(sizeof(pkt)), 0,
+    dst.sin_port = htons(PORT_BALISE);
+    dst.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+    const int envoye = sendto(s, reinterpret_cast<const char*>(&pkt),
+        static_cast<int>(sizeof(pkt)), 0,
         reinterpret_cast<sockaddr*>(&dst), sizeof(dst));
     return envoye == static_cast<int>(sizeof(pkt));
 }
@@ -146,7 +147,8 @@ static void LireBalises(SocketId s, std::vector<EntreeHote>& hotes, int64_t main
         PaquetBalise pkt{};
         sockaddr_in src{};
         socklen_t srcLen = sizeof(src);
-        const int recu = recvfrom(s, reinterpret_cast<char*>(&pkt), static_cast<int>(sizeof(pkt)), 0,
+        const int recu = recvfrom(s, reinterpret_cast<char*>(&pkt),
+            static_cast<int>(sizeof(pkt)), 0,
             reinterpret_cast<sockaddr*>(&src), &srcLen);
         if (recu != static_cast<int>(sizeof(pkt))) {
             break;
@@ -161,10 +163,11 @@ static void LireBalises(SocketId s, std::vector<EntreeHote>& hotes, int64_t main
         const std::string addrStr(ipTxt);
         const std::string nomStr(pkt.nomHote);
         const uint16_t portJeu = ntohs(pkt.portJeu);
+        const std::string cle = addrStr + ":" + std::to_string(portJeu);
 
         bool trouve = false;
         for (size_t i = 0; i < hotes.size(); ++i) {
-            if (hotes[i].adresse == addrStr) {
+            if (hotes[i].cle == cle) {
                 hotes[i].nom = nomStr;
                 hotes[i].portJeu = portJeu;
                 hotes[i].dernierVuMs = maintenantMs;
@@ -174,6 +177,7 @@ static void LireBalises(SocketId s, std::vector<EntreeHote>& hotes, int64_t main
         }
         if (!trouve) {
             EntreeHote e;
+            e.cle = cle;
             e.adresse = addrStr;
             e.nom = nomStr;
             e.portJeu = portJeu;
@@ -199,11 +203,29 @@ static size_t PurgerHotesExpires(std::vector<EntreeHote>& hotes, int64_t mainten
     return retires;
 }
 
+static void RepondrePingJeu(SocketId sockJeu, const std::string& monNom) {
+    for (;;) {
+        char buf[64]{};
+        sockaddr_in src{};
+        socklen_t slen = sizeof(src);
+        const int n = recvfrom(sockJeu, buf, static_cast<int>(sizeof(buf) - 1), 0,
+            reinterpret_cast<sockaddr*>(&src), &slen);
+        if (n <= 0) {
+            break;
+        }
+        if (std::strncmp(buf, "VRPING1", 7) == 0) {
+            char rep[64]{};
+            const int len = std::snprintf(rep, sizeof(rep), "VRPONG1 %s", monNom.c_str());
+            sendto(sockJeu, rep, len, 0, reinterpret_cast<sockaddr*>(&src), slen);
+        }
+    }
+}
+
 static bool ParserAdressePort(const std::string& saisie, std::string& outIp, uint16_t& outPort) {
     const size_t sep = saisie.find(':');
     if (sep == std::string::npos) {
         outIp = saisie;
-        outPort = PORT_JEU;
+        outPort = PORT_JEU_DEFAUT;
     }
     else {
         outIp = saisie.substr(0, sep);
@@ -221,11 +243,11 @@ static bool ParserAdressePort(const std::string& saisie, std::string& outIp, uin
     return inet_pton(AF_INET, outIp.c_str(), &testAddr) == 1;
 }
 
-static bool TesterConnexionManuelle(SocketId sockClientJeu, SocketId sockServeurJeu, const std::string& saisie, std::string& statut) {
+static bool EnvoyerPingManuel(SocketId sockClient, const std::string& saisie, std::string& statut) {
     std::string ip;
-    uint16_t port = PORT_JEU;
+    uint16_t port = PORT_JEU_DEFAUT;
     if (!ParserAdressePort(saisie, ip, port)) {
-        statut = "Adresse invalide : " + saisie;
+        statut = "Adresse invalide";
         return false;
     }
     sockaddr_in dst{};
@@ -234,43 +256,38 @@ static bool TesterConnexionManuelle(SocketId sockClientJeu, SocketId sockServeur
     inet_pton(AF_INET, ip.c_str(), &dst.sin_addr);
 
     const char ping[8] = "VRPING1";
-    const int sent = sendto(sockClientJeu, ping, 7, 0, reinterpret_cast<sockaddr*>(&dst), sizeof(dst));
+    const int sent = sendto(sockClient, ping, 7, 0,
+        reinterpret_cast<sockaddr*>(&dst), sizeof(dst));
     if (sent != 7) {
         statut = "Echec envoi vers " + ip + ":" + std::to_string(port);
         return false;
     }
+    statut = "Attente reponse de " + ip + ":" + std::to_string(port);
+    return true;
+}
 
-    for (int essai = 0; essai < 25; ++essai) {
-        char buf[32]{};
-        sockaddr_in src{};
-        socklen_t slen = sizeof(src);
-        const int recuSrv = recvfrom(sockServeurJeu, buf, static_cast<int>(sizeof(buf) - 1), 0,
-            reinterpret_cast<sockaddr*>(&src), &slen);
-        if (recuSrv > 0 && std::strncmp(buf, "VRPING1", 7) == 0) {
-            const char pong[8] = "VRPONG1";
-            sendto(sockServeurJeu, pong, 7, 0, reinterpret_cast<sockaddr*>(&src), slen);
-        }
-
-        char rep[32]{};
-        sockaddr_in repSrc{};
-        socklen_t rlen = sizeof(repSrc);
-        const int recuCli = recvfrom(sockClientJeu, rep, static_cast<int>(sizeof(rep) - 1), 0,
-            reinterpret_cast<sockaddr*>(&repSrc), &rlen);
-        if (recuCli > 0 && std::strncmp(rep, "VRPONG1", 7) == 0) {
-            statut = "Connecte directement a " + ip + ":" + std::to_string(port) + " (reponse VRPONG1)";
-            return true;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+static bool LireReponsePing(SocketId sockClient, std::string& statut) {
+    char rep[64]{};
+    sockaddr_in src{};
+    socklen_t slen = sizeof(src);
+    const int n = recvfrom(sockClient, rep, static_cast<int>(sizeof(rep) - 1), 0,
+        reinterpret_cast<sockaddr*>(&src), &slen);
+    if (n > 0 && std::strncmp(rep, "VRPONG1", 7) == 0) {
+        char ipTxt[INET_ADDRSTRLEN]{};
+        inet_ntop(AF_INET, &src.sin_addr, ipTxt, sizeof(ipTxt));
+        const uint16_t p = ntohs(src.sin_port);
+        statut = std::string("Connecte a ") + ipTxt + ":" + std::to_string(p) +
+            " (" + std::string(rep) + ")";
+        return true;
     }
-
-    statut = "Aucune reponse de " + ip + ":" + std::to_string(port);
     return false;
 }
 
 static void RemplirRect(NkImage& img, int x0, int y0, int w, int h, math::NkColor c) {
     for (int y = y0; y < y0 + h; ++y) {
         for (int x = x0; x < x0 + w; ++x) {
-            if (x >= 0 && y >= 0 && x < static_cast<int>(img.Width()) && y < static_cast<int>(img.Height())) {
+            if (x >= 0 && y >= 0 && x < static_cast<int>(img.Width()) &&
+                y < static_cast<int>(img.Height())) {
                 img.SetPixel(x, y, c);
             }
         }
@@ -285,15 +302,15 @@ static void CadreRect(NkImage& img, int x0, int y0, int w, int h, int ep, math::
 }
 
 static void DessinerTexte(NkImage& img, NkFont* police, const nkft_uint8* px, int aw, int ah,
-                          int xDebut, int yLigne, const std::string& texte, math::NkColor couleur) {
+                          int xDebut, int yLigne, const std::string& texte, math::NkColor c) {
     const float base = static_cast<float>(yLigne) + police->ascent;
     float curseur = static_cast<float>(xDebut);
     for (size_t i = 0; i < texte.size(); ++i) {
-        const unsigned char c = static_cast<unsigned char>(texte[i]);
-        if (c >= 128) {
+        const unsigned char ch = static_cast<unsigned char>(texte[i]);
+        if (ch >= 128) {
             continue;
         }
-        const NkFontGlyph* g = police->FindGlyph(static_cast<NkFontCodepoint>(c));
+        const NkFontGlyph* g = police->FindGlyph(static_cast<NkFontCodepoint>(ch));
         if (g == nullptr) {
             continue;
         }
@@ -304,11 +321,14 @@ static void DessinerTexte(NkImage& img, NkFont* police, const nkft_uint8* px, in
             const int yb = static_cast<int>(std::ceil(base + g->y1));
             for (int y = ya; y < yb; ++y) {
                 for (int x = xa; x < xb; ++x) {
-                    if (x < 0 || y < 0 || x >= static_cast<int>(img.Width()) || y >= static_cast<int>(img.Height())) {
+                    if (x < 0 || y < 0 || x >= static_cast<int>(img.Width()) ||
+                        y >= static_cast<int>(img.Height())) {
                         continue;
                     }
-                    const float fx = (static_cast<float>(x) + 0.5f - (curseur + g->x0)) / (g->x1 - g->x0);
-                    const float fy = (static_cast<float>(y) + 0.5f - (base + g->y0)) / (g->y1 - g->y0);
+                    const float fx = (static_cast<float>(x) + 0.5f - (curseur + g->x0)) /
+                        (g->x1 - g->x0);
+                    const float fy = (static_cast<float>(y) + 0.5f - (base + g->y0)) /
+                        (g->y1 - g->y0);
                     if (fx < 0.0f || fx > 1.0f || fy < 0.0f || fy > 1.0f) {
                         continue;
                     }
@@ -330,9 +350,12 @@ static void DessinerTexte(NkImage& img, NkFont* police, const nkft_uint8* px, in
                     }
                     const float a = static_cast<float>(px[sy * aw + sx]) / 255.0f;
                     const math::NkColor fond = img.GetPixel(x, y);
-                    const uint8 nr = static_cast<uint8>(static_cast<float>(fond.r) * (1.0f - a) + static_cast<float>(couleur.r) * a);
-                    const uint8 ng = static_cast<uint8>(static_cast<float>(fond.g) * (1.0f - a) + static_cast<float>(couleur.g) * a);
-                    const uint8 nb = static_cast<uint8>(static_cast<float>(fond.b) * (1.0f - a) + static_cast<float>(couleur.b) * a);
+                    const uint8 nr = static_cast<uint8>(
+                        static_cast<float>(fond.r) * (1.0f - a) + static_cast<float>(c.r) * a);
+                    const uint8 ng = static_cast<uint8>(
+                        static_cast<float>(fond.g) * (1.0f - a) + static_cast<float>(c.g) * a);
+                    const uint8 nb = static_cast<uint8>(
+                        static_cast<float>(fond.b) * (1.0f - a) + static_cast<float>(c.b) * a);
                     img.SetPixel(x, y, math::NkColor(nr, ng, nb, 255));
                 }
             }
@@ -341,12 +364,10 @@ static void DessinerTexte(NkImage& img, NkFont* police, const nkft_uint8* px, in
     }
 }
 
-static void ConstruireEcranSecours(const std::string& fichierPng,
-                                   const std::vector<EntreeHote>& hotesAvantPurge,
-                                   int64_t instantListeMs,
-                                   const std::vector<EntreeHote>& hotesApresPurge,
-                                   const std::string& saisieManuelle,
-                                   const std::string& statutConnexion) {
+static void RendreImageUi(const std::string& fichierPng, const std::string& monNom,
+                          uint16_t monPortJeu, const std::vector<EntreeHote>& hotes,
+                          int64_t nowMs, size_t totalPurges, const std::string& saisie,
+                          const std::string& statut, bool connecte) {
     NkFontAtlas atlas;
     NkFontEmbedded::AddToAtlas(atlas, NkEmbeddedFontId::Inter, 26.0f);
     NkFont* police = atlas.fonts[0];
@@ -366,45 +387,45 @@ static void ConstruireEcranSecours(const std::string& fichierPng,
     const math::NkColor gris(175, 190, 210, 255);
     const math::NkColor cyan(88, 215, 245, 255);
     const math::NkColor vert(72, 218, 128, 255);
+    const math::NkColor ambre(245, 196, 72, 255);
     const math::NkColor fondCarte(26, 36, 52, 255);
     const math::NkColor bordCarte(62, 86, 118, 255);
     const math::NkColor fondChamp(14, 21, 32, 255);
 
-    DessinerTexte(img, police, px, aw, ah, 40, 28, "DECOUVERTE RESEAU LOCAL ET SAISIE MANUELLE DE SECOURS", blanc);
-    DessinerTexte(img, police, px, aw, ah, 40, 64, "Port balises UDP : 7776   |   Port jeu UDP : 7777   |   Peremption : 3000 ms", gris);
+    char titre[128]{};
+    std::snprintf(titre, sizeof(titre), "DECOUVERTE UDP (%s - port jeu %u)",
+        monNom.c_str(), static_cast<unsigned>(monPortJeu));
+    DessinerTexte(img, police, px, aw, ah, 40, 28, titre, blanc);
+    DessinerTexte(img, police, px, aw, ah, 40, 64,
+        "Diffusion 255.255.255.255:7776 (1 Hz) | Peremption : 3000 ms", gris);
 
-    RemplirRect(img, 40, 110, 944, 170, fondCarte);
-    CadreRect(img, 40, 110, 944, 170, 2, bordCarte);
-    DessinerTexte(img, police, px, aw, ah, 60, 124, "Hotes decouverts par balise (avant extinction de machine-b) :", cyan);
-    for (size_t i = 0; i < hotesAvantPurge.size(); ++i) {
+    RemplirRect(img, 40, 110, 944, 230, fondCarte);
+    CadreRect(img, 40, 110, 944, 230, 2, bordCarte);
+    char enteteListe[128]{};
+    std::snprintf(enteteListe, sizeof(enteteListe),
+        "Hotes visibles par balise (%zu actifs, %zu retires) :", hotes.size(), totalPurges);
+    DessinerTexte(img, police, px, aw, ah, 60, 126, enteteListe, cyan);
+
+    for (size_t i = 0; i < hotes.size() && i < 4; ++i) {
         char ligne[160]{};
-        const int64_t age = instantListeMs - hotesAvantPurge[i].dernierVuMs;
-        std::snprintf(ligne, sizeof(ligne), "hote : %s, port : %u, age : %lld ms   (%s)",
-            hotesAvantPurge[i].nom.c_str(), static_cast<unsigned>(hotesAvantPurge[i].portJeu),
-            static_cast<long long>(age), hotesAvantPurge[i].adresse.c_str());
-        DessinerTexte(img, police, px, aw, ah, 72, 166 + static_cast<int>(i) * 38, ligne, blanc);
+        const int64_t age = nowMs - hotes[i].dernierVuMs;
+        std::snprintf(ligne, sizeof(ligne), "hote : %s, port : %u, age : %lld ms (%s)",
+            hotes[i].nom.c_str(), static_cast<unsigned>(hotes[i].portJeu),
+            static_cast<long long>(age), hotes[i].adresse.c_str());
+        DessinerTexte(img, police, px, aw, ah, 72, 170 + static_cast<int>(i) * 38, ligne, blanc);
     }
 
-    RemplirRect(img, 40, 300, 944, 100, fondCarte);
-    CadreRect(img, 40, 300, 944, 100, 2, bordCarte);
-    char resumePurge[160]{};
-    std::snprintf(resumePurge, sizeof(resumePurge), "Apres silence > 3000 ms de machine-b : %zu hote(s) restant(s) dans la liste",
-        hotesApresPurge.size());
-    DessinerTexte(img, police, px, aw, ah, 60, 314, resumePurge, cyan);
-    if (!hotesApresPurge.empty()) {
-        std::string restant = "Hote encore actif : " + hotesApresPurge[0].nom + " (" + hotesApresPurge[0].adresse + ")";
-        DessinerTexte(img, police, px, aw, ah, 72, 354, restant, blanc);
-    }
-
-    RemplirRect(img, 40, 420, 944, 185, fondCarte);
-    CadreRect(img, 40, 420, 944, 185, 2, cyan);
-    DessinerTexte(img, police, px, aw, ah, 60, 434, "Connexion directe de secours (saisie manuelle IP:port) :", blanc);
-    RemplirRect(img, 60, 476, 620, 48, fondChamp);
-    CadreRect(img, 60, 476, 620, 48, 2, cyan);
-    DessinerTexte(img, police, px, aw, ah, 76, 486, saisieManuelle + "_", blanc);
-    RemplirRect(img, 704, 476, 250, 48, math::NkColor(28, 128, 80, 255));
-    DessinerTexte(img, police, px, aw, ah, 756, 486, "CONNECTER", blanc);
-    DessinerTexte(img, police, px, aw, ah, 60, 546, "Statut : " + statutConnexion, vert);
+    RemplirRect(img, 40, 370, 944, 220, fondCarte);
+    CadreRect(img, 40, 370, 944, 220, 2, cyan);
+    DessinerTexte(img, police, px, aw, ah, 60, 388,
+        "Saisie manuelle de secours (IP:port puis Entree) :", blanc);
+    RemplirRect(img, 60, 434, 620, 52, fondChamp);
+    CadreRect(img, 60, 434, 620, 52, 2, cyan);
+    DessinerTexte(img, police, px, aw, ah, 76, 446, saisie + "_", blanc);
+    RemplirRect(img, 704, 434, 250, 52, math::NkColor(28, 128, 80, 255));
+    DessinerTexte(img, police, px, aw, ah, 756, 446, "CONNECTER", blanc);
+    DessinerTexte(img, police, px, aw, ah, 60, 514, "Statut : " + statut,
+        connecte ? vert : ambre);
 
     img.SavePNG(fichierPng.c_str());
 }
@@ -417,195 +438,256 @@ int nkmain(const NkEntryState&) {
     }
 #endif
 
-    const char* dossierSortie = std::getenv("SORTIE_EXO8");
-    auto CheminSortie = [&](const char* nom) -> std::string {
-        if (dossierSortie != nullptr && dossierSortie[0] != '\0') {
-            return std::string(dossierSortie) + "/" + nom;
-        }
-        return nom;
-    };
+    std::string monNom = "machine-a";
+    const char* envNom = std::getenv("NOM_HOTE");
+    if (envNom != nullptr && envNom[0] != '\0') {
+        monNom = envNom;
+    }
+    uint16_t monPortJeu = PORT_JEU_DEFAUT;
+    const char* envPort = std::getenv("PORT_JEU");
+    if (envPort != nullptr && envPort[0] != '\0') {
+        monPortJeu = static_cast<uint16_t>(std::atoi(envPort));
+    }
+    int dureeMs = 0;
+    const char* envDuree = std::getenv("DUREE_MS");
+    if (envDuree != nullptr && envDuree[0] != '\0') {
+        dureeMs = std::atoi(envDuree);
+    }
+    const char* envListe = std::getenv("FICHIER_LISTE");
+    const char* envCapture = std::getenv("FICHIER_CAPTURE");
+    const char* envDiag = std::getenv("FICHIER_DIAG");
+    const char* envSaisie = std::getenv("SAISIE_MANUELLE");
 
-    SocketId sockEcoute = CreerSocketUdp("127.0.0.1", PORT_BALISE, true);
-    SocketId sockEmetteurA = CreerSocketUdp("127.0.0.1", 0, true);
-    SocketId sockEmetteurB = CreerSocketUdp("127.0.0.2", 0, true);
-    SocketId sockJeuServeur = CreerSocketUdp("127.0.0.1", PORT_JEU, false);
-    SocketId sockJeuClient = CreerSocketUdp("127.0.0.2", 0, false);
+    SocketId sockEcoute = CreerSocketUdp(PORT_BALISE, true, true);
+    SocketId sockDiffusion = CreerSocketUdp(0, true, false);
+    SocketId sockJeu = CreerSocketUdp(monPortJeu, false, false);
+    SocketId sockClient = CreerSocketUdp(0, false, false);
 
-    if (sockEcoute == SOCKET_INVALIDE || sockEmetteurA == SOCKET_INVALIDE ||
-        sockEmetteurB == SOCKET_INVALIDE || sockJeuServeur == SOCKET_INVALIDE ||
-        sockJeuClient == SOCKET_INVALIDE) {
+    if (sockEcoute == SOCKET_INVALIDE || sockDiffusion == SOCKET_INVALIDE ||
+        sockJeu == SOCKET_INVALIDE || sockClient == SOCKET_INVALIDE) {
         FermerSocket(sockEcoute);
-        FermerSocket(sockEmetteurA);
-        FermerSocket(sockEmetteurB);
-        FermerSocket(sockJeuServeur);
-        FermerSocket(sockJeuClient);
+        FermerSocket(sockDiffusion);
+        FermerSocket(sockJeu);
+        FermerSocket(sockClient);
 #ifdef _WIN32
         WSACleanup();
 #endif
         return 2;
     }
 
+    const std::string titreFenetre = "Decouverte reseau - " + monNom;
+    NkWindowConfig cfgFenetre;
+    cfgFenetre.title = titreFenetre.c_str();
+    cfgFenetre.width = ECRAN_L;
+    cfgFenetre.height = ECRAN_H;
+    NkWindow fenetre(cfgFenetre);
+    if (!fenetre.IsValid()) {
+        FermerSocket(sockEcoute);
+        FermerSocket(sockDiffusion);
+        FermerSocket(sockJeu);
+        FermerSocket(sockClient);
+#ifdef _WIN32
+        WSACleanup();
+#endif
+        return 3;
+    }
+
+    NkDeviceInitInfo devInit{};
+    devInit.surface = fenetre.GetSurfaceDesc();
+    devInit.width = fenetre.GetSize().x;
+    devInit.height = fenetre.GetSize().y;
+    NkIDevice* device = NkDeviceFactory::CreateAutoDetect(devInit);
+    if (device == nullptr) {
+        FermerSocket(sockEcoute);
+        FermerSocket(sockDiffusion);
+        FermerSocket(sockJeu);
+        FermerSocket(sockClient);
+#ifdef _WIN32
+        WSACleanup();
+#endif
+        return 4;
+    }
+
+    NkRenderer* rEcran = NkRenderer::Create(device,
+        NkRendererConfig::For2D(devInit.api, devInit.width, devInit.height));
+    if (rEcran == nullptr || !rEcran->Initialize()) {
+        NkDeviceFactory::Destroy(device);
+        FermerSocket(sockEcoute);
+        FermerSocket(sockDiffusion);
+        FermerSocket(sockJeu);
+        FermerSocket(sockClient);
+#ifdef _WIN32
+        WSACleanup();
+#endif
+        return 5;
+    }
+
+    NkOffscreenDesc od;
+    od.width = ECRAN_L;
+    od.height = ECRAN_H;
+    od.hasDepth = false;
+    od.hdr = false;
+    od.colorFmt = NkGPUFormat::NK_RGBA8_UNORM;
+    od.readable = true;
+    od.readback = true;
+    od.name = "Ui_Secours_Exo8";
+    NkOffscreenTarget* cible = rEcran->CreateOffscreen(od);
+
     std::vector<EntreeHote> hotes;
+    std::string saisieManuelle;
+    std::string statut = "Saisir IP:port et presser Entree";
+    bool connecte = false;
+    bool listeEcrite = false;
+    bool pingAutoEnvoye = false;
+    bool captureFaite = false;
+    size_t totalPurges = 0;
+    size_t picHotes = 0;
+
     const int64_t debutMs = TempsMs();
-    int64_t dernierEnvoiA = debutMs - PERIODE_BALISE_MS;
-    int64_t dernierEnvoiB = debutMs - PERIODE_BALISE_MS + 250;
+    int64_t dernierEnvoiMs = debutMs - PERIODE_BALISE_MS;
+    int64_t dernierRenduUiMs = 0;
+    const std::string fichierUiTemp = "ui_exo8_" + monNom + ".png";
+    NkLoadOptions opts;
+    opts.useClampEdge = true;
+    NkTexHandle texUi{};
 
-    std::vector<EntreeHote> hotesSnapshot;
-    int64_t instantSnapshotMs = 0;
-    bool snapshotFait = false;
-    size_t totalRetires = 0;
-    int envoisA = 0;
-    int envoisB = 0;
-
-    while (TempsMs() - debutMs < 5200) {
+    bool tourne = true;
+    while (tourne && fenetre.IsValid()) {
         const int64_t now = TempsMs();
-        if (now - dernierEnvoiA >= PERIODE_BALISE_MS) {
-            EnvoyerBalise(sockEmetteurA, "127.0.0.1", PORT_BALISE, "machine-a", PORT_JEU);
-            dernierEnvoiA = now;
-            envoisA += 1;
+        bool uiSale = false;
+
+        NkEvent* ev = nullptr;
+        while (NkEvents().PollEvent(ev)) {
+            if (ev->As<NkWindowCloseEvent>() != nullptr) {
+                tourne = false;
+            }
+            if (auto* txt = ev->As<NkTextInputEvent>()) {
+                if (txt->IsAscii() && txt->IsPrintable() && saisieManuelle.size() < 32) {
+                    saisieManuelle += txt->GetUtf8();
+                    uiSale = true;
+                }
+            }
+            if (auto* kp = ev->As<NkKeyPressEvent>()) {
+                if (kp->GetKey() == NkKey::NK_ESCAPE) {
+                    tourne = false;
+                }
+                else if (kp->GetKey() == NkKey::NK_BACK && !saisieManuelle.empty()) {
+                    saisieManuelle.pop_back();
+                    uiSale = true;
+                }
+                else if (kp->GetKey() == NkKey::NK_ENTER && !saisieManuelle.empty()) {
+                    EnvoyerPingManuel(sockClient, saisieManuelle, statut);
+                    uiSale = true;
+                }
+            }
         }
-        if (now - debutMs < 1600 && now - dernierEnvoiB >= PERIODE_BALISE_MS) {
-            EnvoyerBalise(sockEmetteurB, "127.0.0.1", PORT_BALISE, "machine-b", PORT_JEU);
-            dernierEnvoiB = now;
-            envoisB += 1;
+        if (!tourne) {
+            break;
+        }
+
+        if (now - dernierEnvoiMs >= PERIODE_BALISE_MS) {
+            DiffuserBalise(sockDiffusion, monNom, monPortJeu);
+            dernierEnvoiMs = now;
         }
 
         LireBalises(sockEcoute, hotes, now);
-        totalRetires += PurgerHotesExpires(hotes, now);
-
-        if (!snapshotFait && now - debutMs >= 1800 && hotes.size() >= 2) {
-            hotesSnapshot = hotes;
-            instantSnapshotMs = now;
-            snapshotFait = true;
+        const size_t purges = PurgerHotesExpires(hotes, now);
+        if (purges > 0) {
+            totalPurges += purges;
+            uiSale = true;
+        }
+        if (hotes.size() > picHotes) {
+            picHotes = hotes.size();
         }
 
+        RepondrePingJeu(sockJeu, monNom);
+
+        if (!pingAutoEnvoye && envSaisie != nullptr && envSaisie[0] != '\0' &&
+            now - debutMs >= 1600) {
+            saisieManuelle = envSaisie;
+            EnvoyerPingManuel(sockClient, saisieManuelle, statut);
+            pingAutoEnvoye = true;
+            uiSale = true;
+        }
+
+        if (LireReponsePing(sockClient, statut)) {
+            connecte = true;
+            uiSale = true;
+        }
+
+        if (!listeEcrite && envListe != nullptr && envListe[0] != '\0' &&
+            hotes.size() >= 2 && now - debutMs >= 1800) {
+            FILE* fListe = std::fopen(envListe, "wb");
+            if (fListe != nullptr) {
+                for (size_t i = 0; i < hotes.size(); ++i) {
+                    const int64_t age = now - hotes[i].dernierVuMs;
+                    std::fprintf(fListe, "hote : %s, port : %u, age : %lld\n",
+                        hotes[i].nom.c_str(), static_cast<unsigned>(hotes[i].portJeu),
+                        static_cast<long long>(age));
+                }
+                std::fclose(fListe);
+            }
+            listeEcrite = true;
+        }
+
+        if (uiSale || now - dernierRenduUiMs >= 250) {
+            RendreImageUi(fichierUiTemp, monNom, monPortJeu, hotes, now,
+                totalPurges, saisieManuelle, statut, connecte);
+            texUi = rEcran->GetTextures()->Load(NkString(fichierUiTemp.c_str()), opts);
+            dernierRenduUiMs = now;
+        }
+
+        if (rEcran->BeginFrame()) {
+            if (auto* r2d = rEcran->GetRender2D()) {
+                r2d->DrawImage(texUi, { 0.0f, 0.0f,
+                    static_cast<float>(devInit.width), static_cast<float>(devInit.height) });
+            }
+            rEcran->Present();
+            rEcran->EndFrame();
+        }
+
+        if (!captureFaite && envCapture != nullptr && envCapture[0] != '\0' &&
+            connecte && now - debutMs >= 2200) {
+            RendreImageUi(envCapture, monNom, monPortJeu, hotes, now,
+                totalPurges, saisieManuelle, statut, connecte);
+            captureFaite = true;
+        }
+
+        if (dureeMs > 0 && now - debutMs >= dureeMs) {
+            tourne = false;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 
-    const int64_t finMs = TempsMs();
-    LireBalises(sockEcoute, hotes, finMs);
-    totalRetires += PurgerHotesExpires(hotes, finMs);
-
-    FILE* fListe = std::fopen(CheminSortie("liste.txt").c_str(), "wb");
-    if (fListe != nullptr) {
-        for (size_t i = 0; i < hotesSnapshot.size(); ++i) {
-            const int64_t age = instantSnapshotMs - hotesSnapshot[i].dernierVuMs;
-            std::fprintf(fListe, "hote : %s, port : %u, age : %lld\n",
-                hotesSnapshot[i].nom.c_str(), static_cast<unsigned>(hotesSnapshot[i].portJeu),
-                static_cast<long long>(age));
-        }
-        std::fclose(fListe);
-    }
-
-    std::string saisieManuelle = "127.0.0.1:7777";
-    const char* envSaisie = std::getenv("ADRESSE_SECOURS");
-    if (envSaisie != nullptr && envSaisie[0] != '\0') {
-        saisieManuelle = envSaisie;
-    }
-    std::string statutConnexion;
-    const bool connexionOk = TesterConnexionManuelle(sockJeuClient, sockJeuServeur, saisieManuelle, statutConnexion);
-
-    const std::string fichierSecours = CheminSortie("secours.png");
-    ConstruireEcranSecours(fichierSecours, hotesSnapshot, instantSnapshotMs, hotes, saisieManuelle, statutConnexion);
-
-    FILE* fDiag = std::fopen("mesures_ch15_exo8.txt", "wb");
-    if (fDiag != nullptr) {
-        std::fprintf(fDiag, "portBalise %u portJeu %u peremptionMs %lld\n",
-            static_cast<unsigned>(PORT_BALISE), static_cast<unsigned>(PORT_JEU),
-            static_cast<long long>(PEREMPTION_HOTE_MS));
-        std::fprintf(fDiag, "envoisA %d envoisB %d\n", envoisA, envoisB);
-        std::fprintf(fDiag, "hotesAvantPurge %zu\n", hotesSnapshot.size());
-        for (size_t i = 0; i < hotesSnapshot.size(); ++i) {
-            std::fprintf(fDiag, "avant %s %s port %u age %lld\n",
-                hotesSnapshot[i].nom.c_str(), hotesSnapshot[i].adresse.c_str(),
-                static_cast<unsigned>(hotesSnapshot[i].portJeu),
-                static_cast<long long>(instantSnapshotMs - hotesSnapshot[i].dernierVuMs));
-        }
-        std::fprintf(fDiag, "retires %zu hotesApresPurge %zu\n", totalRetires, hotes.size());
-        for (size_t i = 0; i < hotes.size(); ++i) {
-            std::fprintf(fDiag, "apres %s %s age %lld\n",
-                hotes[i].nom.c_str(), hotes[i].adresse.c_str(),
-                static_cast<long long>(finMs - hotes[i].dernierVuMs));
-        }
-        std::fprintf(fDiag, "saisieManuelle %s ok %d statut %s\n",
-            saisieManuelle.c_str(), connexionOk ? 1 : 0, statutConnexion.c_str());
-        std::fclose(fDiag);
-    }
-
-    const bool interactif = (std::getenv("INTERACTIF") != nullptr);
-    if (interactif) {
-        NkWindowConfig cfgFenetre;
-        cfgFenetre.title = "Decouverte reseau - Chapitre 15 Exo 8";
-        cfgFenetre.width = ECRAN_L;
-        cfgFenetre.height = ECRAN_H;
-        NkWindow fenetre(cfgFenetre);
-        if (fenetre.IsValid()) {
-            NkDeviceInitInfo devInit{};
-            devInit.surface = fenetre.GetSurfaceDesc();
-            devInit.width = fenetre.GetSize().x;
-            devInit.height = fenetre.GetSize().y;
-            NkIDevice* device = NkDeviceFactory::CreateAutoDetect(devInit);
-            NkRenderer* rEcran = nullptr;
-            if (device != nullptr) {
-                rEcran = NkRenderer::Create(device, NkRendererConfig::For2D(devInit.api, devInit.width, devInit.height));
+    if (envDiag != nullptr && envDiag[0] != '\0') {
+        const int64_t finMs = TempsMs();
+        FILE* fDiag = std::fopen(envDiag, "wb");
+        if (fDiag != nullptr) {
+            std::fprintf(fDiag, "hote %s portBalise %u portJeu %u\n",
+                monNom.c_str(), static_cast<unsigned>(PORT_BALISE),
+                static_cast<unsigned>(monPortJeu));
+            std::fprintf(fDiag, "picHotes %zu purges %zu restants %zu\n",
+                picHotes, totalPurges, hotes.size());
+            for (size_t i = 0; i < hotes.size(); ++i) {
+                std::fprintf(fDiag, "restant %s %s port %u age %lld\n",
+                    hotes[i].nom.c_str(), hotes[i].adresse.c_str(),
+                    static_cast<unsigned>(hotes[i].portJeu),
+                    static_cast<long long>(finMs - hotes[i].dernierVuMs));
             }
-            if (rEcran != nullptr && rEcran->Initialize()) {
-                NkLoadOptions opts;
-                opts.useClampEdge = true;
-                NkTexHandle texUi = rEcran->GetTextures()->Load(NkString(fichierSecours.c_str()), opts);
-                bool tourne = true;
-                while (tourne && fenetre.IsValid()) {
-                    bool modifie = false;
-                    NkEvent* ev = nullptr;
-                    while (NkEvents().PollEvent(ev)) {
-                        if (ev->As<NkWindowCloseEvent>() != nullptr) {
-                            tourne = false;
-                        }
-                        if (auto* txt = ev->As<NkTextInputEvent>()) {
-                            if (txt->IsAscii() && txt->IsPrintable() && saisieManuelle.size() < 32) {
-                                saisieManuelle += txt->GetUtf8();
-                                modifie = true;
-                            }
-                        }
-                        if (auto* kp = ev->As<NkKeyPressEvent>()) {
-                            if (kp->GetKey() == NkKey::NK_ESCAPE) {
-                                tourne = false;
-                            }
-                            else if (kp->GetKey() == NkKey::NK_BACK && !saisieManuelle.empty()) {
-                                saisieManuelle.pop_back();
-                                modifie = true;
-                            }
-                            else if (kp->GetKey() == NkKey::NK_ENTER) {
-                                TesterConnexionManuelle(sockJeuClient, sockJeuServeur, saisieManuelle, statutConnexion);
-                                modifie = true;
-                            }
-                        }
-                    }
-                    if (modifie) {
-                        ConstruireEcranSecours(fichierSecours, hotesSnapshot, instantSnapshotMs, hotes, saisieManuelle, statutConnexion);
-                        texUi = rEcran->GetTextures()->Load(NkString(fichierSecours.c_str()), opts);
-                    }
-                    if (rEcran->BeginFrame()) {
-                        if (auto* r2d = rEcran->GetRender2D()) {
-                            r2d->DrawImage(texUi, { 0.0f, 0.0f, static_cast<float>(devInit.width), static_cast<float>(devInit.height) });
-                        }
-                        rEcran->Present();
-                        rEcran->EndFrame();
-                    }
-                }
-                NkRenderer::Destroy(rEcran);
-            }
-            if (device != nullptr) {
-                NkDeviceFactory::Destroy(device);
-            }
+            std::fprintf(fDiag, "connecte %d statut %s\n", connecte ? 1 : 0, statut.c_str());
+            std::fclose(fDiag);
         }
     }
 
+    if (cible != nullptr) {
+        cible->Shutdown();
+    }
+    NkRenderer::Destroy(rEcran);
+    NkDeviceFactory::Destroy(device);
     FermerSocket(sockEcoute);
-    FermerSocket(sockEmetteurA);
-    FermerSocket(sockEmetteurB);
-    FermerSocket(sockJeuServeur);
-    FermerSocket(sockJeuClient);
+    FermerSocket(sockDiffusion);
+    FermerSocket(sockJeu);
+    FermerSocket(sockClient);
 #ifdef _WIN32
     WSACleanup();
 #endif

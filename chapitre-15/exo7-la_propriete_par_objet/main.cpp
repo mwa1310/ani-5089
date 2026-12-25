@@ -23,28 +23,29 @@ int main() {
         }
 
         std::string& prop = proprietaire[objet];
+        std::cout << i << ' ' << acteur << ' ' << action << ' ' << objet << ' ';
         if (action == "SAISIR") {
-            if (prop == hote) {
-                prop = acteur;
-                std::cout << i << ' ' << acteur << ' ' << action << ' ' << objet << " ACCORDE\n";
-            }
-            else if (prop == acteur) {
+            if (prop == acteur) {
                 refus += 1;
-                std::cout << i << ' ' << acteur << ' ' << action << ' ' << objet << " DEJA A VOUS\n";
+                std::cout << "DEJA A VOUS\n";
+            }
+            else if (prop == hote) {
+                prop = acteur;
+                std::cout << "ACCORDE\n";
             }
             else {
                 refus += 1;
-                std::cout << i << ' ' << acteur << ' ' << action << ' ' << objet << " TENU PAR " << prop << '\n';
+                std::cout << "TENU PAR " << prop << '\n';
             }
         }
         else {
             if (prop == acteur) {
                 prop = hote;
-                std::cout << i << ' ' << acteur << ' ' << action << ' ' << objet << " RENDU\n";
+                std::cout << "RENDU\n";
             }
             else {
                 refus += 1;
-                std::cout << i << ' ' << acteur << ' ' << action << ' ' << objet << " PAS A VOUS\n";
+                std::cout << "PAS A VOUS\n";
             }
         }
     }
